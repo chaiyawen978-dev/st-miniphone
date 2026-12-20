@@ -8,7 +8,7 @@
 #stmp-root.stmp-night[data-bubble="gray"]{--p-me:#3A3A3C;--p-me-ink:#F2F2F2}
 #stmp-root[data-bubble="mono"]{--p-me:#1D1D1F;--p-me-ink:#FFFFFF}
 #stmp-root.stmp-night[data-bubble="mono"]{--p-me:#F2F2F2;--p-me-ink:#000000}
-#stmp-root *{box-sizing:border-box;scrollbar-width:none;-webkit-tap-highlight-color:transparent}
+#stmp-root *{text-decoration:none;box-sizing:border-box;scrollbar-width:none;-webkit-tap-highlight-color:transparent}
 #stmp-root *::-webkit-scrollbar{display:none;width:0;height:0}
 #stmp-root button{border:none;background:none;color:inherit;font:inherit;padding:0;margin:0;cursor:pointer;text-align:left}
 #stmp-root input,#stmp-root textarea,#stmp-root select{font:inherit;color:var(--p-ink);background:transparent;border:none;outline:none;box-shadow:none;margin:0}
@@ -18,7 +18,8 @@
 @media (min-width:600px){#stmp-root .stmp-phone{width:390px;height:min(844px,94vh);border-radius:44px;box-shadow:0 20px 60px rgba(0,0,0,.25)}}
 #stmp-root .stmp-status{flex:none;z-index:5!important;background:var(--p-page);height:calc(env(safe-area-inset-top,0px) + 30px);padding:calc(env(safe-area-inset-top,0px) + 8px) 26px 0;font-size:14px;font-weight:600;position:relative;z-index:3}
 #stmp-root .stmp-screens{flex:1;min-height:0;position:relative}
-#stmp-root .stmp-scr{position:absolute;inset:0;display:flex;flex-direction:column;animation:stmp-in .18s ease-out}
+#stmp-root .stmp-scr{position:absolute;inset:0;display:flex;flex-direction:column}
+#stmp-root .stmp-scr.stmp-anim{animation:stmp-in .16s ease-out}
 @keyframes stmp-in{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
 #stmp-root .stmp-home{flex:none;height:calc(env(safe-area-inset-bottom,0px) + 22px);display:flex!important;align-items:flex-start;justify-content:center;padding-top:8px!important;width:100%;position:relative;z-index:3}
 #stmp-root .stmp-home i{display:block;width:120px;height:5px;border-radius:3px;background:var(--p-ink);opacity:.85}
@@ -177,3 +178,6 @@
 
 /* 悬浮按钮 */
 #stmp-fab{position:fixed;z-index:30000;width:46px;height:46px;border-radius:50%;border:1px solid rgba(0,0,0,.08);background:#fff;color:#1D1D1F;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.14);touch-action:none;padding:0;cursor:pointer}
+
+#stmp-root .stmp-b span .stmp-tr{display:block;font-style:normal;font-size:13px;line-height:1.4;opacity:.62;margin-top:5px;padding-top:5px;border-top:1px solid currentColor;border-top-color:rgba(127,127,127,.28)}
+#stmp-root .stmp-pm p.stmp-tr{margin-top:-2px;font-size:13.5px;color:var(--p-sub)}
