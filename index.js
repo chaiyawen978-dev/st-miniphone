@@ -135,8 +135,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     toSt: false,
     act: { on: false, min: 60 }
   });
-  const VERSION = "1.3.0";
+  const VERSION = "1.4.0";
   const CHANGELOG = [
+    ["1.4.0", "新 App：钱包。零钱、黑卡（自己开或者好友送的）、亲情卡（给好友设每月额度，TA 用卡消费会进你的账单）、账单（我的 / TA 的 / 统计，按月、可搜索）、记一笔。点账单会从出票口升起一张结单小票，能发给好友。聊天里的转账红包自动记账。"],
     ["1.3.0", "美化：捡手机的 7 个主题色、11 种气泡样式，星泡的 15 种气泡颜色（对方和我的分开选）。可以全局设，也能在每个聊天里单独设。夜间模式保持纯黑。"],
     ["1.2.0", "私聊：表情包（捡手机那套）、图片、语音、转账、红包、拍一拍、引用回复，角色也会用。角色主动发消息（可开关、可调间隔）。朋友圈：带图片描述，好友之间互相点赞评论，你发的也会有人点赞评论。"],
     ["1.1.0", "正文联动：手机能看到正文最近发生的事；手机聊天（含摘要）注入正文；正文里角色说发了消息，手机会收到。知情范围可选。数据可按角色卡或按聊天分开。备份：导出、导入、存进酒馆。设置里加了更新日志。"],
@@ -366,6 +367,8 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         return "[红包]".concat(m.amt, "|").concat(m.t || "", "（").concat(m.st === "ok" ? "已领取" : "未领取", "）");
       case "pat":
         return "[拍一拍]";
+      case "rcpt":
+        return "[小票]" + m.t;
       case "sys":
         return "（" + m.t + "）";
       default:
@@ -647,13 +650,18 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   const V = {}, A = {};
   let lastS = null;
   V.home = () => {
-    const apps = [["messages", "消息", IC.msg], ["characters", "角色", IC.chars], ["users", "用户", IC.user], ["worlds", "世界书", IC.book], ["settings", "设置", IC.gear]];
+    const apps = [["messages", "消息", IC.msg], ["wallet", "钱包", '<rect x="3.5" y="6" width="17" height="12" rx="2.5"/><path d="M3.5 10h17M15 14h2"/>'], ["characters", "角色", IC.chars], ["users", "用户", IC.user], ["worlds", "世界书", IC.book], ["settings", "设置", IC.gear]];
     const unread = S.contacts.reduce((n, k) => n + (k.unread || 0), 0);
     return '<div class="stmp-wall"'.concat(S.look.wall ? " style=\"background-image:url('".concat(S.look.wall, "')\"") : "", '></div><div class="stmp-apps">').concat(apps.map((a) => '<button type="button" class="stmp-app" data-go="'.concat(a[0], '"><span class="stmp-ai">').concat(I(a[2], 26)).concat(a[0] === "messages" && unread ? "<b>".concat(unread, "</b>") : "", '</span><span class="stmp-al">').concat(a[1], "</span></button>")).join(""), "</div>");
   };
   A.home = (el) => el.addEventListener("click", (e) => {
     const b = e.target.closest("[data-go]");
-    if (b) push(b.dataset.go, b.dataset.go === "messages" ? { tab: "chats" } : {});
+    if (b) {
+      if (b.dataset.go === "wallet") myPersona().then((m) => {
+        S._meName = m.name;
+      });
+      push(b.dataset.go, b.dataset.go === "messages" ? { tab: "chats" } : {});
+    }
   });
   V.messages = async (s) => {
     const tab = s.tab || "chats";
@@ -663,7 +671,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
       const list = S.contacts.slice().sort((a, b) => (b.t || 0) - (a.t || 0));
       body = list.length ? list.map((k) => {
         const m = (S.msgs[k.id] || []).slice(-1)[0];
-        return '<button type="button" class="stmp-row" data-chat="'.concat(esc(k.id), '"><span class="stmp-av" style="background-image:url(\'').concat(charAvatar(k.id), '\')"></span><span class="stmp-rm"><span class="stmp-rt"><b>').concat(esc(nameOf(k.id)), "</b><em>").concat(m ? fmtTime(m.ts) : "", '</em></span><span class="stmp-rs">').concat(m ? esc(m.k ? { stk: "[表情包]", img: "[图片]", voice: "[语音]", tf: "[转账]", hb: "[红包]" }[m.k] || m.t || "" : m.t) : "还没有消息", "</span></span>").concat(k.unread ? '<i class="stmp-dot">'.concat(k.unread, "</i>") : "", "</button>");
+        return '<button type="button" class="stmp-row" data-chat="'.concat(esc(k.id), '"><span class="stmp-av" style="background-image:url(\'').concat(charAvatar(k.id), '\')"></span><span class="stmp-rm"><span class="stmp-rt"><b>').concat(esc(nameOf(k.id)), "</b><em>").concat(m ? fmtTime(m.ts) : "", '</em></span><span class="stmp-rs">').concat(m ? esc(m.k ? { stk: "[表情包]", img: "[图片]", voice: "[语音]", tf: "[转账]", hb: "[红包]", rcpt: "[小票]" }[m.k] || m.t || "" : m.t) : "还没有消息", "</span></span>").concat(k.unread ? '<i class="stmp-dot">'.concat(k.unread, "</i>") : "", "</button>");
       }).join("") : '<div class="stmp-empty">还没有好友。去「添加好友」把角色加进来。</div>';
     } else if (tab === "add") {
       title = "添加好友";
@@ -913,6 +921,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         s.draft = ta.value;
         const me = await myPersona();
         const send = (m) => {
+          if (m.k === "tf" || m.k === "hb") addBill({ amt: -Number(m.amt), title: (m.k === "tf" ? "转账给 " : "红包给 ") + nameOf(s.id), cat: m.k === "tf" ? "转账" : "红包", note: m.t || "", pay: "零钱" });
           (S.msgs[s.id] = S.msgs[s.id] || []).push(Object.assign({ r: "u", ts: Date.now() }, m));
           contact(s.id).t = Date.now();
           save();
@@ -947,6 +956,13 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
       const b = t.closest("[data-m]");
       if (b) {
         const i = +b.dataset.m, list = S.msgs[s.id], m = list[i];
+        if (m.k === "rcpt") {
+          const bb = WL().bills.find((x) => x.id === m.bid);
+          if (bb) {
+            showReceipt(bb);
+            return;
+          }
+        }
         if (m.k === "pat" || m.k === "sys") {
           sheet([{ t: "删除", red: true, f: () => {
             list.splice(i, 1);
@@ -958,6 +974,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         if (m.r === "c" && (m.k === "tf" || m.k === "hb") && (m.st || "pend") === "pend") {
           const done = (st, txt) => {
             m.st = st;
+            if (st === "ok") addBill({ amt: Number(m.amt), title: (m.k === "tf" ? "收到转账 · " : "收到红包 · ") + nameOf(s.id), cat: m.k === "tf" ? "转账" : "红包", note: m.t || "", pay: "零钱" });
             list.push({ r: "u", k: "sys", t: txt, ts: Date.now() });
             save();
             render();
@@ -1038,6 +1055,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
       }
       if (!m2) return false;
       m2.st = p.a === "退还转账" ? "back" : "ok";
+      if (m2.st === "back") addBill({ amt: Number(m2.amt), title: "转账退回 · " + who, cat: "转账", pay: "零钱" });
       list.push({ r: "c", k: "sys", t: p.a === "领取红包" ? "".concat(who, " 领取了你的红包") : p.a === "退还转账" ? "".concat(who, " 退还了你的转账") : "".concat(who, " 收下了你的转账"), ts: Date.now() });
       return true;
     }
@@ -1094,6 +1112,8 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   function bodyOf(m) {
     const q = m.q ? '<i class="stmp-q">'.concat(esc(m.q.who || "")).concat(m.q.who ? "：" : "").concat(esc(String(m.q.t).slice(0, 40)), "</i>") : "";
     switch (m.k) {
+      case "rcpt":
+        return '<span class="stmp-card rcpt"><small>结单小票</small><b>'.concat(esc(m.t), "</b><em>点开查看</em></span>");
       case "stk":
         return '<div class="stmp-stk" style="'.concat(stkStyle(m.n != null ? m.n : hash(m.t || "x")), '" title="').concat(esc(m.t || ""), '"></div>');
       case "img":
@@ -1864,6 +1884,434 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
       if (!quiet) toast("已存进酒馆");
     }, quiet ? 4e3 : 0);
   }
+  const W0 = () => ({ bal: 2e3, black: null, fam: [], bills: [] });
+  const WL = () => {
+    if (!S.wallet) S.wallet = W0();
+    const w = S.wallet;
+    w.fam = w.fam || [];
+    w.bills = w.bills || [];
+    return w;
+  };
+  const money = (n) => (Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const CATS_OUT = ["餐饮", "购物", "交通", "娱乐", "日用", "礼物", "红包", "转账", "其他"], CATS_IN = ["工资", "红包", "转账", "理财", "其他"];
+  const ym = (ts) => {
+    const d = new Date(ts);
+    return d.getFullYear() * 100 + d.getMonth() + 1;
+  };
+  const dkey = (ts) => {
+    const d = new Date(ts);
+    return d.getMonth() + 1 + "月" + d.getDate() + "日";
+  };
+  function addBill(b) {
+    const w = WL();
+    const x = Object.assign({ id: "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), who: "me", pay: "零钱", items: [], cat: "其他" }, b);
+    x.rno = x.rno || String(hash(x.id)).slice(-8).padStart(8, "0");
+    if (x.who === "me" && x.pay === "零钱") w.bal = +(w.bal + x.amt).toFixed(2);
+    w.bills.unshift(x);
+    save();
+    return x;
+  }
+  const famOf = (av) => WL().fam.find((f) => f.av === av);
+  function famUsed(f) {
+    const m = ym(Date.now());
+    return WL().bills.filter((b) => b.who === f.av && b.pay === "亲情卡" && ym(b.ts) === m).reduce((a, b) => a - b.amt, 0);
+  }
+  async function taSpend(av, pay) {
+    const f = famOf(av);
+    const left = f ? Math.max(0, f.limit - famUsed(f)) : 0;
+    if (pay === "亲情卡" && left <= 0) {
+      toast("这张亲情卡本月额度用完了");
+      return null;
+    }
+    const task = "【现在写你最近的消费记录｜最高优先级】写 1～3 笔你最近真实会有的消费，符合你的人设、身份和最近发生的事".concat(pay === "亲情卡" ? "。这几笔是用对方送你的亲情卡付的，总共不超过 ".concat(left.toFixed(0), " 元") : "", "。\n每笔一行，格式严格是：商家|品名×数量×单价;品名×数量×单价|分类|一句备注\n分类只能是：").concat(CATS_OUT.join("、"), "。只输出这几行，不要解释。");
+    const t = strip(await gen(await systemFor(av, task), [{ role: "user", content: "写消费记录。" }]));
+    const out = [];
+    t.split("\n").forEach((l) => {
+      const p = l.replace(/^[\-\d.、\s]+/, "").split("|");
+      if (p.length < 2) return;
+      const items = p[1].split(/[;；]/).map((it) => {
+        const m = it.split(/[×xX*]/);
+        const price = parseFloat(String(m[2] || m[1] || "").replace(/[^\d.]/g, ""));
+        return m[0] && price ? [m[0].trim(), m.length > 2 ? parseInt(m[1]) || 1 : 1, price] : null;
+      }).filter(Boolean);
+      if (!items.length) return;
+      const sum = items.reduce((a, i) => a + i[1] * i[2], 0);
+      out.push(addBill({ who: av, amt: -+sum.toFixed(2), title: p[0].trim().slice(0, 30), items, cat: CATS_OUT.includes((p[2] || "").trim()) ? p[2].trim() : "其他", note: (p[3] || "").trim().slice(0, 60), pay: pay || "TA 自己", ts: Date.now() - Math.floor(Math.random() * 36e5 * 20) }));
+    });
+    if (pay === "亲情卡") out.forEach((b) => addBill({ who: "me", amt: b.amt, title: nameOf(av) + " 用亲情卡 · " + b.title, items: b.items, cat: b.cat, note: b.note, pay: "零钱", ts: b.ts }));
+    if (pay === "黑卡") out.forEach((b) => {
+      b.note = (b.note ? b.note + " · " : "") + "黑卡";
+    });
+    save();
+    return out;
+  }
+  function dotCode(seed) {
+    let h = hash(seed), c = "";
+    for (let i = 0; i < 81; i++) {
+      h = Math.imul(h ^ h >>> 13, 1274126177) >>> 0;
+      const r = Math.floor(i / 9), q = i % 9;
+      const fix = r < 3 && q < 3 || r < 3 && q > 5 || r > 5 && q < 3;
+      const on = fix ? !(r % 2 === 1 && q % 2 === 1 && (r === 1 || r === 7) && (q === 1 || q === 7)) && !((r === 1 || r === 7) && (q === 1 || q === 7) ? false : fix && (r === 1 || r === 7 || q === 1 || q === 7) && !(r === 0 || r === 2 || r === 6 || r === 8 || q === 0 || q === 2 || q === 6 || q === 8)) : (h & 3) === 0 || (h & 7) === 5;
+      c += "<i".concat(on ? ' class="on"' : "", "></i>");
+    }
+    return c;
+  }
+  const CAT_EN = { "餐饮": "DINING", "购物": "SHOPPING", "交通": "TRAVEL", "娱乐": "LEISURE", "日用": "DAILY", "礼物": "GIFT", "红包": "RED PACKET", "转账": "TRANSFER", "其他": "OTHERS", "工资": "SALARY", "理财": "FINANCE" };
+  function bars(seed) {
+    let h = hash(seed), o = "";
+    for (let i = 0; i < 46; i++) {
+      h = Math.imul(h ^ h >>> 15, 2246822519) >>> 0;
+      o += '<i style="width:'.concat(1 + (h & 3), "px;margin-right:").concat(1 + (h >> 3 & 1), 'px"></i>');
+    }
+    return o;
+  }
+  function receiptHTML(b) {
+    const who = b.who === "me" ? S._meName || "我" : nameOf(b.who);
+    const items = b.items && b.items.length ? b.items : [[b.note || b.cat, 1, Math.abs(b.amt)]];
+    const d = new Date(b.ts);
+    const p2 = (n) => String(n).padStart(2, "0");
+    const t = "".concat(d.getFullYear(), "/").concat(d.getMonth() + 1, "/").concat(d.getDate(), "  ").concat(p2(d.getHours()), ":").concat(p2(d.getMinutes()));
+    const shop = b.title || b.cat;
+    const sub = items.reduce((a, i) => a + i[1] * i[2], 0);
+    const inc = b.amt > 0;
+    return '<div class="stmp-rp-wel"><i></i><span>欢迎光临 · '.concat(esc(shop.length > 12 ? shop.slice(0, 12) + "…" : shop), '</span><i></i></div>\n      <div class="stmp-rp-title">Receipt</div>\n      <div class="stmp-rp-pill">').concat(inc ? "入账小票" : "结单小票", " · No.").concat(b.rno, '</div>\n      <div class="stmp-rp-dbl"></div>\n      <div class="stmp-rp-two"><span>经手人：').concat(esc(who), "</span><span>方式：").concat(esc(b.pay || "零钱"), '</span></div>\n      <div class="stmp-rp-two"><span>日期：').concat(t, '</span></div>\n      <div class="stmp-rp-dash"></div>\n      <div class="stmp-rp-sec">【').concat(inc ? "入账明细" : "消费明细", '】</div>\n      <div class="stmp-rp-th"><span>品名</span><span>数量</span><span>单价</span><span>金额</span></div>\n      <div class="stmp-rp-dash"></div>\n      ').concat(items.map((i, n) => '<div class="stmp-rp-row"><b>#'.concat(p2(n + 1), '</b><div class="stmp-rp-td"><span>').concat(esc(i[0]), "<small>").concat(CAT_EN[b.cat] || "ITEM", " ").concat(p2(n + 1), "</small></span><span>").concat(i[1], "</span><span>").concat(money(i[2]), "</span><span>").concat(money(i[1] * i[2]), "</span></div></div>")).join(""), '\n      <div class="stmp-rp-dbl"></div>\n      <div class="stmp-rp-kv"><span>小计</span><em>¥ ').concat(money(sub), '</em></div>\n      <div class="stmp-rp-kv"><span>').concat(inc ? "入账" : "实付", "</span><em>¥ ").concat(money(Math.abs(b.amt)), "</em></div>\n      ").concat(Math.abs(sub - Math.abs(b.amt)) > 5e-3 ? '<div class="stmp-rp-kv"><span>优惠</span><em>− '.concat(money(sub - Math.abs(b.amt)), "</em></div>") : "", "\n      ").concat(b.note && b.items && b.items.length ? '<p class="stmp-rp-note">「'.concat(esc(b.note), "」</p>") : "", '\n      <div class="stmp-rp-en">THANK YOU · SEE YOU AGAIN</div>\n      <div class="stmp-rp-dash"></div>\n      <div class="stmp-rp-bars">').concat(bars(b.rno), '</div><div class="stmp-rp-no">').concat(b.rno.split("").join(" "), '</div>\n      <div class="stmp-rp-dash"></div>\n      <div class="stmp-rp-sign"><small>签名</small><span>').concat(esc(who), '</span></div>\n      <div class="stmp-rp-end">—— 感谢惠顾 · 欢迎再来 ——</div>');
+  }
+  function showReceipt(b) {
+    const n = D.createElement("div");
+    n.className = "stmp-rc";
+    n.innerHTML = '<div class="stmp-rc-win"><div class="stmp-rc-plate">结 单 小 票</div><div class="stmp-rc-paper">'.concat(receiptHTML(b), '</div></div><div class="stmp-rc-slot"></div><div class="stmp-rc-acts"><button type="button" data-a="send">发给TA</button><button type="button" data-a="ok" class="pri">收好</button></div>');
+    root.querySelector(".stmp-phone").appendChild(n);
+    requestAnimationFrame(() => requestAnimationFrame(() => n.classList.add("go")));
+    const close = () => {
+      n.classList.add("out");
+      setTimeout(() => n.remove(), 420);
+    };
+    n.addEventListener("click", (e) => {
+      const a = e.target.closest("[data-a]");
+      if (!a) {
+        if (e.target === n) close();
+        return;
+      }
+      if (a.dataset.a === "ok") close();
+      if (a.dataset.a === "send") {
+        if (!S.contacts.length) {
+          toast("还没有好友");
+          return;
+        }
+        sheet(S.contacts.map((k) => ({ t: "发给 " + nameOf(k.id), f: () => {
+          (S.msgs[k.id] = S.msgs[k.id] || []).push({ r: "u", k: "rcpt", bid: b.id, t: "".concat(b.title || b.cat, " ¥").concat(money(Math.abs(b.amt))), ts: Date.now() });
+          k.t = Date.now();
+          save();
+          toast("已发给 " + nameOf(k.id));
+          close();
+        } })));
+      }
+    });
+  }
+  const tabsW = (cur) => '<div class="stmp-tabs">'.concat([["card", "钱包", '<rect x="3.5" y="6" width="17" height="12" rx="2.5"/><path d="M3.5 10h17"/>'], ["bill", "账单", '<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8.5h6M9 12h6"/>'], ["fam", "亲情卡", '<path d="M12 19s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 7a3.8 3.8 0 0 1 7 2.8C19 14.6 12 19 12 19z"/>']].map((t) => '<button type="button" class="'.concat(t[0] === cur ? "on" : "", '" data-wt="').concat(t[0], '">').concat(I(t[2], 22), "<span>").concat(t[1], "</span></button>")).join(""), "</div>");
+  const billRow = (b) => '<button type="button" class="stmp-row stmp-bl" data-bill="'.concat(b.id, '"><span class="stmp-bic">').concat(esc((b.cat || "其")[0]), '</span><span class="stmp-rm"><span class="stmp-rt"><b>').concat(esc(b.title || b.cat), '</b><em class="').concat(b.amt < 0 ? "" : "in", '">').concat(b.amt < 0 ? "−" : "+").concat(money(Math.abs(b.amt)), '</em></span><span class="stmp-rs">').concat(esc([b.who !== "me" ? nameOf(b.who) : "", b.pay, fmtTime(b.ts)].filter(Boolean).join(" · ")), "</span></span></button>");
+  V.wallet = async (s) => {
+    const w = WL();
+    const tab = s.tab || "card";
+    let body = "", title = "钱包", right = "";
+    if (tab === "card") {
+      const bk = w.black;
+      body = '<div class="stmp-wbal"><small>零钱余额</small><b>¥'.concat(money(w.bal), '</b><div class="stmp-wact"><button type="button" data-act="topup">充值</button><button type="button" data-act="newbill" class="pri">记一笔</button></div></div>\n        <div class="stmp-gl">卡包</div>\n        ').concat(bk ? '<button type="button" class="stmp-bk" data-act="black"><span class="stmp-bk-t"><b>BLACK</b><em>'.concat(bk.owner ? "来自 " + esc(nameOf(bk.owner)) : "我的黑卡", '</em></span><span class="stmp-bk-no">•••• •••• •••• ').concat(bk.no.slice(-4), '</span><span class="stmp-bk-f"><em>无额度上限</em><em>').concat(esc(bk.name || ""), "</em></span></button>") : '<button type="button" class="stmp-addcard" data-act="black">'.concat(I(IC.plus, 18), "<span>开通黑卡</span></button>"), "\n        ").concat(w.fam.map((f) => {
+        const u = famUsed(f);
+        return '<button type="button" class="stmp-fc" data-fam="'.concat(esc(f.av), '"><span class="stmp-av" style="background-image:url(\'').concat(charAvatar(f.av), '\')"></span><span class="stmp-rm"><b>给 ').concat(esc(nameOf(f.av)), ' 的亲情卡</b><span class="stmp-bar"><i style="width:').concat(Math.min(100, u / f.limit * 100), '%"></i></span><span class="stmp-rs">本月已用 ¥').concat(money(u), " · 额度 ¥").concat(money(f.limit), "</span></span></button>");
+      }).join(""), '\n        <button type="button" class="stmp-addcard" data-act="newfam">').concat(I(IC.plus, 18), "<span>送一张亲情卡</span></button>");
+    } else if (tab === "bill") {
+      title = "账单";
+      right = '<button type="button" class="stmp-hb" data-act="newbill" aria-label="记账">'.concat(I(IC.plus), "</button>");
+      const seg = s.seg || "me";
+      const m = s.m || ym(Date.now());
+      const y = Math.floor(m / 100), mo = m % 100;
+      const q = (s.q || "").trim();
+      let list = w.bills.filter((b) => ym(b.ts) === m && (seg === "me" ? b.who === "me" : seg === "ta" ? b.who !== "me" && (!s.ta || b.who === s.ta) : b.who === "me"));
+      if (q) list = list.filter((b) => [b.title, b.note, b.cat, b.pay].concat((b.items || []).map((i) => i[0])).join(" ").includes(q));
+      const out = list.filter((b) => b.amt < 0).reduce((a, b) => a - b.amt, 0), inc = list.filter((b) => b.amt > 0).reduce((a, b) => a + b.amt, 0);
+      body = '<div class="stmp-seg">'.concat([["me", "我的"], ["ta", "TA 的"], ["stat", "统计"]].map((x) => '<button type="button" class="'.concat(seg === x[0] ? "on" : "", '" data-seg="').concat(x[0], '">').concat(x[1], "</button>")).join(""), '</div>\n        <div class="stmp-mon"><button type="button" data-mon="-1">').concat(I(IC.back, 18), "</button><b>").concat(y, " 年 ").concat(mo, ' 月</b><button type="button" data-mon="1"').concat(m >= ym(Date.now()) ? " disabled" : "", ">").concat(I(IC.chev, 18), "</button></div>");
+      if (seg === "ta") body += '<div class="stmp-chips">'.concat(S.contacts.map((k) => '<button type="button" class="'.concat(s.ta === k.id ? "on" : "", '" data-ta="').concat(esc(k.id), '">').concat(esc(nameOf(k.id)), "</button>")).join(""), "</div>").concat(s.ta ? '<button type="button" class="stmp-compose" data-act="taspend">'.concat(I(IC.refresh, 18), "<span>看看 ").concat(esc(nameOf(s.ta)), " 最近花了什么</span></button>") : '<div class="stmp-lab" style="padding:0 18px">选一个好友，看 TA 的账单。</div>');
+      if (seg === "stat") {
+        const cats = {};
+        list.filter((b) => b.amt < 0).forEach((b) => {
+          cats[b.cat] = (cats[b.cat] || 0) - b.amt;
+        });
+        const mx = Math.max(1, ...Object.values(cats));
+        body += '<div class="stmp-sum"><div><small>本月支出</small><b>¥'.concat(money(out), "</b></div><div><small>本月收入</small><b>¥").concat(money(inc), '</b></div></div><div class="stmp-group pad">').concat(Object.keys(cats).length ? Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([c, v]) => '<div class="stmp-st"><span>'.concat(esc(c), '</span><i><b style="width:').concat(v / mx * 100, '%"></b></i><em>¥').concat(money(v), "</em></div>")).join("") : '<div class="stmp-lab">这个月还没有支出。</div>', "</div>");
+      } else {
+        body += '<div class="stmp-search"><input type="search" placeholder="搜索账单" value="'.concat(esc(s.q || ""), '" data-wq="1"></div><div class="stmp-sum"><div><small>支出</small><b>−').concat(money(out), "</b></div><div><small>收入</small><b>+").concat(money(inc), "</b></div></div>");
+        let last = "";
+        body += list.length ? '<div class="stmp-group">' + list.map((b) => {
+          const k = dkey(b.ts);
+          const h = k !== last ? '<div class="stmp-day">'.concat(k, "</div>") : "";
+          last = k;
+          return h + billRow(b);
+        }).join("") + "</div>" : '<div class="stmp-empty">这个月还没有账单。</div>';
+      }
+    } else {
+      title = "亲情卡";
+      body = w.fam.length ? w.fam.map((f) => {
+        const u = famUsed(f);
+        return '<div class="stmp-group pad"><div class="stmp-fc2"><span class="stmp-av" style="background-image:url(\''.concat(charAvatar(f.av), '\')"></span><span class="stmp-rm"><b>').concat(esc(nameOf(f.av)), '</b><span class="stmp-rs">每月额度 ¥').concat(money(f.limit), " · 本月已用 ¥").concat(money(u), '</span></span></div><span class="stmp-bar"><i style="width:').concat(Math.min(100, u / f.limit * 100), '%"></i></span><div class="stmp-acts"><button type="button" class="stmp-btn" data-fspend="').concat(esc(f.av), '">TA 用卡买了什么</button><button type="button" class="stmp-btn" data-fedit="').concat(esc(f.av), '">改额度</button><button type="button" class="stmp-btn red" data-fdel="').concat(esc(f.av), '">解绑</button></div></div>');
+      }).join("") : '<div class="stmp-empty">还没有送出亲情卡。送给好友后，TA 的消费会记进你的账单。</div>';
+      body += '<button type="button" class="stmp-addcard" data-act="newfam">'.concat(I(IC.plus, 18), "<span>送一张亲情卡</span></button>");
+    }
+    return hdr(title, { right }) + '<div class="stmp-body stmp-scroll">'.concat(body, "</div>") + tabsW(tab);
+  };
+  A.wallet = (el, s) => {
+    const keep = () => {
+      const sc = el.querySelector(".stmp-scroll");
+      if (sc) s.y = sc.scrollTop;
+    };
+    const q = el.querySelector("[data-wq]");
+    if (q) q.addEventListener("input", () => {
+      s.q = q.value;
+      clearTimeout(q._t);
+      q._t = setTimeout(() => render().then(() => {
+        const n = root.querySelector("[data-wq]");
+        if (n) {
+          n.focus();
+          n.setSelectionRange(n.value.length, n.value.length);
+        }
+      }), 300);
+    });
+    const pickC = (title, cb) => {
+      if (!S.contacts.length) {
+        toast("先添加好友");
+        return;
+      }
+      sheet(S.contacts.map((k) => ({ t: title + nameOf(k.id), f: () => cb(k.id) })));
+    };
+    el.addEventListener("click", async (e) => {
+      const t = e.target, a = t.closest("[data-act]"), av = a && a.dataset.act, w = WL();
+      if (av === "back") {
+        pop();
+        return;
+      }
+      const wt = t.closest("[data-wt]");
+      if (wt) {
+        s.tab = wt.dataset.wt;
+        s.y = 0;
+        render();
+        return;
+      }
+      const sg = t.closest("[data-seg]");
+      if (sg) {
+        s.seg = sg.dataset.seg;
+        render();
+        return;
+      }
+      const mn = t.closest("[data-mon]");
+      if (mn && !mn.disabled) {
+        let m = s.m || ym(Date.now());
+        let y = Math.floor(m / 100), mo = m % 100 + Number(mn.dataset.mon);
+        if (mo < 1) {
+          mo = 12;
+          y--;
+        }
+        if (mo > 12) {
+          mo = 1;
+          y++;
+        }
+        s.m = y * 100 + mo;
+        render();
+        return;
+      }
+      const ta = t.closest("[data-ta]");
+      if (ta) {
+        s.ta = ta.dataset.ta;
+        keep();
+        render();
+        return;
+      }
+      const bl = t.closest("[data-bill]");
+      if (bl) {
+        const b = w.bills.find((x) => x.id === bl.dataset.bill);
+        if (b) showReceipt(b);
+        return;
+      }
+      if (av === "newbill") {
+        push("addbill", {});
+        return;
+      }
+      if (av === "topup") {
+        form("充值到零钱", [{ label: "金额", ph: "0.00", num: 1, need: 1 }], (v) => {
+          const n = parseFloat(v[0]) || 0;
+          if (n > 0) {
+            const b = addBill({ amt: n, title: "零钱充值", cat: "其他", pay: "零钱" });
+            render();
+            showReceipt(b);
+          }
+        });
+        return;
+      }
+      if (av === "black") {
+        if (!w.black) {
+          sheet([{ t: "自己开通", f: () => {
+            w.black = { owner: "", no: String(6200 + hash(Date.now()) % 3799) + String(hash("b" + Date.now())).padStart(12, "0").slice(0, 12), name: "" };
+            save();
+            render();
+          } }, ...S.contacts.map((k) => ({ t: nameOf(k.id) + " 送我的", f: () => {
+            w.black = { owner: k.id, no: String(6200 + hash(k.id) % 3799) + String(hash(k.id + "x")).padStart(12, "0").slice(0, 12), name: "" };
+            save();
+            render();
+          } }))]);
+          return;
+        }
+        sheet([{ t: "用黑卡记一笔", f: () => push("addbill", { pay: "黑卡" }) }, ...w.black.owner ? [{ t: "看看 " + nameOf(w.black.owner) + " 的黑卡账单", f: async () => {
+          toast("生成中…");
+          try {
+            await taSpend(w.black.owner, "黑卡");
+          } catch (x) {
+            toast(x.message || "失败");
+          }
+          s.tab = "bill";
+          s.seg = "ta";
+          s.ta = w.black.owner;
+          render();
+        } }] : [], { t: "复制卡号", f: () => {
+          try {
+            navigator.clipboard.writeText(w.black.no);
+            toast("已复制");
+          } catch (x) {
+          }
+        } }, { t: "注销黑卡", red: true, f: () => {
+          w.black = null;
+          save();
+          render();
+        } }]);
+        return;
+      }
+      if (av === "newfam") {
+        pickC("送给 ", (id) => form("给 " + nameOf(id) + " 的亲情卡", [{ label: "每月额度", ph: "比如 2000", num: 1, need: 1 }], (v) => {
+          const f = famOf(id);
+          const lim = parseFloat(v[0]) || 0;
+          if (lim <= 0) return;
+          if (f) f.limit = lim;
+          else w.fam.push({ av: id, limit: lim, ts: Date.now() });
+          save();
+          render();
+          const k = contact(id);
+          if (k) {
+            (S.msgs[id] = S.msgs[id] || []).push({ r: "u", k: "sys", t: "你给 ".concat(nameOf(id), " 开通了亲情卡，每月额度 ¥").concat(money(lim)), ts: Date.now() });
+            save();
+          }
+        }));
+        return;
+      }
+      if (av === "taspend") {
+        a.querySelector("span").textContent = "生成中…";
+        try {
+          await taSpend(s.ta, famOf(s.ta) && Math.random() < 0.5 ? "亲情卡" : "TA 自己");
+        } catch (x) {
+          toast(x.message || "失败");
+        }
+        render();
+        return;
+      }
+      const fs = t.closest("[data-fspend]");
+      if (fs) {
+        fs.textContent = "生成中…";
+        try {
+          const r = await taSpend(fs.dataset.fspend, "亲情卡");
+          if (r && r[0]) showReceipt(r[0]);
+        } catch (x) {
+          toast(x.message || "失败");
+        }
+        render();
+        return;
+      }
+      const fe = t.closest("[data-fedit]");
+      if (fe) {
+        const f = famOf(fe.dataset.fedit);
+        form("改额度", [{ label: "每月额度", num: 1, need: 1, v: String(f.limit) }], (v) => {
+          f.limit = parseFloat(v[0]) || f.limit;
+          save();
+          render();
+        });
+        return;
+      }
+      const fd = t.closest("[data-fdel]");
+      if (fd) {
+        sheet([{ t: "解绑给 " + nameOf(fd.dataset.fdel) + " 的亲情卡", red: true, f: () => {
+          w.fam = w.fam.filter((f) => f.av !== fd.dataset.fdel);
+          save();
+          render();
+        } }]);
+        return;
+      }
+      const fc = t.closest("[data-fam]");
+      if (fc) {
+        s.tab = "fam";
+        render();
+        return;
+      }
+    });
+  };
+  V.addbill = (s) => {
+    const io = s.io || "out", cats = io === "out" ? CATS_OUT : CATS_IN;
+    const cat = s.cat && cats.includes(s.cat) ? s.cat : cats[0];
+    const pay = s.pay || "零钱";
+    const d = s.date || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    return hdr("记一笔", { right: '<button type="button" class="stmp-hb txt" data-act="save">完成</button>' }) + '<div class="stmp-body stmp-scroll">\n      <div class="stmp-seg">'.concat([["out", "支出"], ["in", "收入"]].map((x) => '<button type="button" class="'.concat(io === x[0] ? "on" : "", '" data-io="').concat(x[0], '">').concat(x[1], "</button>")).join(""), '</div>\n      <div class="stmp-amt"><span>¥</span><input inputmode="decimal" placeholder="0.00" value="').concat(esc(s.amt || ""), '" data-f="amt"></div>\n      <div class="stmp-gl">分类</div><div class="stmp-group pad"><div class="stmp-chips">').concat(cats.map((c) => '<button type="button" class="'.concat(c === cat ? "on" : "", '" data-cat="').concat(c, '">').concat(c, "</button>")).join(""), '</div></div>\n      <div class="stmp-gl">商家或用途</div><div class="stmp-group"><div class="stmp-fieldrow"><input data-f="title" value="').concat(esc(s.title || ""), '" placeholder="比如 楼下便利店"><button type="button" class="stmp-clr" data-x="title">').concat(I(IC.x, 14), '</button></div></div>\n      <div class="stmp-gl">备注</div><div class="stmp-group"><div class="stmp-fieldrow"><input data-f="note" value="').concat(esc(s.note || ""), '" placeholder="可以不填"><button type="button" class="stmp-clr" data-x="note">').concat(I(IC.x, 14), "</button></div></div>\n      ").concat(io === "out" ? '<div class="stmp-gl">付款方式</div><div class="stmp-group pad"><div class="stmp-chips">'.concat(["零钱"].concat(WL().black ? ["黑卡"] : []).map((p) => '<button type="button" class="'.concat(p === pay ? "on" : "", '" data-pay="').concat(p, '">').concat(p, "</button>")).join(""), "</div></div>") : "", '\n      <div class="stmp-gl">日期</div><div class="stmp-group"><div class="stmp-fieldrow"><input type="date" data-f="date" value="').concat(d, '"></div></div></div>');
+  };
+  A.addbill = (el, s) => {
+    el.querySelectorAll("[data-f]").forEach((i) => i.addEventListener("input", () => {
+      s[i.dataset.f] = i.value;
+    }));
+    el.addEventListener("click", (e) => {
+      const t = e.target, a = t.closest("[data-act]"), av = a && a.dataset.act;
+      const keep = () => {
+        s.y = el.querySelector(".stmp-scroll").scrollTop;
+      };
+      if (av === "back") {
+        pop();
+        return;
+      }
+      const x = t.closest("[data-x]");
+      if (x) {
+        s[x.dataset.x] = "";
+        el.querySelector('[data-f="'.concat(x.dataset.x, '"]')).value = "";
+        return;
+      }
+      const io = t.closest("[data-io]");
+      if (io) {
+        s.io = io.dataset.io;
+        keep();
+        render();
+        return;
+      }
+      const c = t.closest("[data-cat]");
+      if (c) {
+        s.cat = c.dataset.cat;
+        keep();
+        render();
+        return;
+      }
+      const p = t.closest("[data-pay]");
+      if (p) {
+        s.pay = p.dataset.pay;
+        keep();
+        render();
+        return;
+      }
+      if (av === "save") {
+        const n = parseFloat(s.amt);
+        if (!(n > 0)) {
+          toast("先填金额");
+          return;
+        }
+        const out = (s.io || "out") === "out";
+        const cats = out ? CATS_OUT : CATS_IN;
+        const cat = s.cat && cats.includes(s.cat) ? s.cat : cats[0];
+        const dt = s.date ? /* @__PURE__ */ new Date(s.date + "T" + (/* @__PURE__ */ new Date()).toTimeString().slice(0, 8)) : /* @__PURE__ */ new Date();
+        const b = addBill({ amt: out ? -n : n, title: (s.title || "").trim() || cat, note: (s.note || "").trim(), cat, pay: out ? s.pay || "零钱" : "零钱", ts: isNaN(dt) ? Date.now() : dt.getTime() });
+        pop();
+        setTimeout(() => showReceipt(b), 120);
+      }
+    });
+  };
   function addMenu() {
     const menu = D.getElementById("extensionsMenu");
     if (!menu || D.getElementById("stmp-item")) return;
