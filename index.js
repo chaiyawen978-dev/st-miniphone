@@ -1,3 +1,39 @@
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getOwnPropSymbols = Object.getOwnPropertySymbols;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __propIsEnum = Object.prototype.propertyIsEnumerable;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __spreadValues = (a, b) => {
+  for (var prop in b || (b = {}))
+    if (__hasOwnProp.call(b, prop))
+      __defNormalProp(a, prop, b[prop]);
+  if (__getOwnPropSymbols)
+    for (var prop of __getOwnPropSymbols(b)) {
+      if (__propIsEnum.call(b, prop))
+        __defNormalProp(a, prop, b[prop]);
+    }
+  return a;
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
 (() => {
   "use strict";
   const W = window, D = document;
@@ -82,7 +118,7 @@
     const c = ctx();
     if (c.powerUserSettings) return c.powerUserSettings;
     try {
-      const m = await import("../../../power-user.js");
+      const m = await Promise.resolve().then(() => __toESM(require("../../../power-user.js")));
       return m.power_user || {};
     } catch (e) {
       return {};
@@ -107,7 +143,7 @@
   }
   async function worldNames() {
     try {
-      const m = await import("../../../world-info.js");
+      const m = await Promise.resolve().then(() => __toESM(require("../../../world-info.js")));
       if (Array.isArray(m.world_names)) return m.world_names.slice();
     } catch (e) {
     }
@@ -128,7 +164,7 @@
     } catch (e) {
     }
     try {
-      const m = await import("../../../world-info.js");
+      const m = await Promise.resolve().then(() => __toESM(require("../../../world-info.js")));
       return await m.loadWorldInfo(name);
     } catch (e) {
       return null;
@@ -145,7 +181,7 @@
     return "中文";
   }
   const isZh = (s) => {
-    const t = String(s || "").replace(/[\s\d\p{P}\p{S}]/gu, "");
+    const t = String(s || "").replace(new RegExp("[\\s\\d\\p{P}\\p{S}]", "gu"), "");
     if (!t) return true;
     const z = (t.match(/[\u4e00-\u9fff]/g) || []).length;
     return z / t.length > 0.5;
@@ -197,7 +233,7 @@
       const cn = a.list[a.active];
       if (!cn || !cn.url) throw new Error("还没有选好 API 连接，去 设置 里添加");
       const base = cn.url.replace(/\/+$/, "").replace(/\/chat\/completions$/, "");
-      const r = await fetch(base + "/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", ...cn.key ? { Authorization: "Bearer " + cn.key } : {} }, body: JSON.stringify({ model: cn.model, temperature: Number(a.temp), max_tokens: Number(a.max), messages: [{ role: "system", content: system }].concat(messages) }) });
+      const r = await fetch(base + "/chat/completions", { method: "POST", headers: __spreadValues({ "Content-Type": "application/json" }, cn.key ? { Authorization: "Bearer " + cn.key } : {}), body: JSON.stringify({ model: cn.model, temperature: Number(a.temp), max_tokens: Number(a.max), messages: [{ role: "system", content: system }].concat(messages) }) });
       if (!r.ok) throw new Error("API 返回 " + r.status + "：" + (await r.text()).slice(0, 160));
       const j = await r.json();
       return j.choices && j.choices[0] && (j.choices[0].message ? j.choices[0].message.content : j.choices[0].text) || "";
@@ -219,11 +255,14 @@
     const d = cdata(c);
     const me = await myPersona();
     const k = contact(av) || {};
-    const parts = ["你是「".concat(c.name || "", "」，现在正用手机和「").concat(me.name, "」发消息。")];
-    const desc = d.description || c.description, pers = d.personality || c.personality, scen = d.scenario || c.scenario;
+    const parts = [];
+    parts.push("你是「".concat(c.name || "", "」，现在正用手机和「").concat(me.name, "」发消息。"));
+    parts.push("【输出格式｜最高优先级】\n- 只输出要发出去的消息内容，禁止旁白、动作、心理、括号补充、名字前缀、引号。\n- 可以一次发 1～6 条，每条单独一行。\n- 每条尽量短：多数 1～20 字，偶尔可以稍长，但不要写成段落。\n- 不要用完整议论文式回答，不要逐条回应对方说的每一个点。");
+    const desc = d.description || c.description, pers = d.personality || c.personality, scen = d.scenario || c.scenario, example = d.mes_example || c.mes_example;
     if (desc) parts.push("【你的人设】\n" + desc);
     if (pers) parts.push("【性格】\n" + pers);
-    if (scen) parts.push("【背景】\n" + scen);
+    if (scen) parts.push("【当前背景】\n" + scen);
+    if (example) parts.push("【对话示例｜模仿语气和节奏】\n" + String(example).slice(0, 1800));
     if (me.desc) parts.push("【".concat(me.name, " 的人设】\n") + me.desc);
     const wb = k.wb || {};
     if (wb.book) {
@@ -233,7 +272,8 @@
     }
     const lr = langRule(av);
     if (lr) parts.push(lr);
-    parts.push("【规则】像真人用手机发消息：口语、简短、自然。可以连着发几条，每条单独一行。不要旁白、动作描写、心理描写，不要加引号和名字前缀，只输出消息本身。");
+    parts.push("【消息习惯】\n- 像真人打字：口语、碎片、有时省略主语。\n- 可以连发好几条短的，而不是一条长的。\n- 允许：语气词（啊、嗯、哈哈、草、卧槽、好吧）、重复字（好好好、嗯嗯）、轻微错别字或标点随意。\n- 不要每句都用完整标点；可以少用句号，多用省略、感叹、问号。\n- 对方说完一件事，你可以只回其中一部分，或者先回情绪再补信息。\n- 有时可以反问、转移话题、突然联想到别的事，而不是一直顺着对方说。\n- 用性格决定语气：冷淡就短，热情就密，毒舌就损。不要为了完整而丢掉性格。");
+    parts.push("【情境】\n你现在在用手机聊天，可能正在忙、走路、躺着刷、刚看到消息。\n回复时可以自然带出这种状态（用文字表达，比如「等等我在外面」「刚看到」），但不要写动作描写。");
     const sub = ctx().substituteParams || ((s) => s);
     return sub(parts.join("\n\n").replace(/\{\{char\}\}/gi, c.name || "").replace(/\{\{user\}\}/gi, me.name));
   }
