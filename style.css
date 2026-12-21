@@ -397,3 +397,16 @@
 #stmp-root .stmp-wv-add button{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;height:42px;border-radius:14px;border:1px dashed var(--p-line);background:none;color:var(--p-sub);font-size:13.5px}
 #stmp-root .stmp-wv-list{border-radius:18px;background:var(--p-bg);border:1px solid var(--p-line);overflow:hidden}
 #stmp-root .stmp-wv-stack .stmp-bk{aspect-ratio:1.8}
+/* 设置首页 1.4.4 */
+#stmp-root .stmp-setix{padding:0 18px 28px}
+#stmp-root .stmp-setix .stmp-wv-hd{margin:0 2px 16px}
+#stmp-root .stmp-setix .stmp-sethd{width:100%;margin:0 0 6px;padding:16px 18px;border-radius:22px;border:1px solid var(--p-line)}
+#stmp-root .stmp-setix .stmp-sethd .stmp-av.big{width:52px;height:52px;border-radius:50%}
+#stmp-root .stmp-setix .stmp-gl{padding:20px 4px 8px;font-size:12.5px;letter-spacing:.5px}
+#stmp-root .stmp-setix .stmp-setg{margin:0;padding:2px 0;border-radius:20px;border:1px solid var(--p-line);background:var(--p-bg)}
+#stmp-root .stmp-setix .stmp-setr{min-height:56px;padding:0 16px}
+#stmp-root .stmp-setix .stmp-setr+.stmp-setr::before{left:62px;right:16px}
+#stmp-root .stmp-setix .stmp-seti{width:34px;height:34px;border-radius:50%;background:var(--p-field)}
+#stmp-root .stmp-setix .stmp-setr b{font-size:15px;font-weight:500}
+#stmp-root .stmp-setix .stmp-setr em{font-size:13px}
+#stmp-root .stmp-setix .stmp-tip{padding:16px 4px 0;text-align:center}

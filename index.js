@@ -135,8 +135,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     toSt: false,
     act: { on: false, min: 60 }
   });
-  const VERSION = "1.4.3";
+  const VERSION = "1.4.4";
   const CHANGELOG = [
+    ["1.4.4", "设置首页重做：大标题、更干净的分组卡片。"],
     ["1.4.3", "钱包首页重做：浅色、更精致的余额区、本月收支、叠放卡包、最近账单。"],
     ["1.4.2", "小票改成收银机出票：底部收银机一顿一顿往上吐纸，打完可以撕下或发给好友。"],
     ["1.4.1", "设置重做：首页按 连接 · 剧情 · 外观 · 数据 · 关于 分组，每一项点进去是单独的页面。"],
@@ -1502,7 +1503,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   }
   V.settings = async () => {
     const me = await myPersona();
-    return hdr("设置") + '<div class="stmp-body stmp-scroll">\n      <button type="button" class="stmp-sethd" data-go="users"><span class="stmp-av big" style="background-image:url(\''.concat(me.id ? personaAvatar(me.id) : "", '\')"></span><span class="stmp-rm"><b>').concat(esc(me.name), '</b><span class="stmp-rs">小手机 ').concat(VERSION, " · ").concat(S.contacts.length, " 位好友</span></span>").concat(I(IC.chev, 16), "</button>\n      ").concat(SETS.map((g) => '<div class="stmp-gl">'.concat(g[0], '</div><div class="stmp-group stmp-setg">').concat(g[1].map((r) => {
+    return hdr("") + '<div class="stmp-body stmp-scroll stmp-setix">\n      <div class="stmp-wv-hd"><small>小手机 '.concat(VERSION, '</small><b>设置</b></div>\n      <button type="button" class="stmp-sethd" data-go="users"><span class="stmp-av big" style="background-image:url(\'').concat(me.id ? personaAvatar(me.id) : "", '\')"></span><span class="stmp-rm"><b>').concat(esc(me.name), '</b><span class="stmp-rs">').concat(S.contacts.length, " 位好友 · 切换人设</span></span>").concat(I(IC.chev, 16), "</button>\n      ").concat(SETS.map((g) => '<div class="stmp-gl">'.concat(g[0], '</div><div class="stmp-group stmp-setg">').concat(g[1].map((r) => {
       let v = "";
       try {
         v = r[3]() || "";
