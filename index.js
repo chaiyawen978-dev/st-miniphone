@@ -47,6 +47,33 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const nl = (s) => esc(s).replace(/\n/g, "<br>");
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const BASE = (() => {
+    try {
+      const m = String(new Error().stack || "").match(/(https?:\/\/[^\s()'"]+?\/)index\.js/i);
+      if (m && /miniphone/i.test(m[1])) return m[1];
+    } catch (e) {
+    }
+    try {
+      const sc = [].slice.call(D.querySelectorAll("script[src]")).map((x) => x.src).filter((x) => /miniphone/i.test(x));
+      if (sc.length) return sc[sc.length - 1].replace(/[^/]*$/, "");
+    } catch (e) {
+    }
+    return "/scripts/extensions/third-party/st-miniphone/";
+  })();
+  const hash = (t) => {
+    let h = 2166136261;
+    t = String(t);
+    for (let i = 0; i < t.length; i++) {
+      h ^= t.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  };
+  const STK_N = 45;
+  const stkStyle = (i) => {
+    i = (i % STK_N + STK_N) % STK_N;
+    return "background-image:url('".concat(BASE, "assets/stickers.webp');background-size:900% 500%;background-position:").concat(i % 9 / 8 * 100, "% ").concat(Math.floor(i / 9) / 4 * 100, "%");
+  };
   const DB = /* @__PURE__ */ (() => {
     let dbp = null;
     const open = () => dbp || (dbp = new Promise((res, rej) => {
@@ -105,10 +132,12 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     fab: { show: true, x: -1, y: -1 },
     link: { toPhone: true, toMain: "char", auto: true, n: 10, m: 12 },
     iso: "main",
-    toSt: false
+    toSt: false,
+    act: { on: false, min: 60 }
   });
-  const VERSION = "1.1.0";
+  const VERSION = "1.2.0";
   const CHANGELOG = [
+    ["1.2.0", "私聊：表情包（捡手机那套）、图片、语音、转账、红包、拍一拍、引用回复，角色也会用。角色主动发消息（可开关、可调间隔）。朋友圈：带图片描述，好友之间互相点赞评论，你发的也会有人点赞评论。"],
     ["1.1.0", "正文联动：手机能看到正文最近发生的事；手机聊天（含摘要）注入正文；正文里角色说发了消息，手机会收到。知情范围可选。数据可按角色卡或按聊天分开。备份：导出、导入、存进酒馆。设置里加了更新日志。"],
     ["1.0.2", "新的聊天提示词：输出格式、消息习惯、情境、对话示例。"],
     ["1.0.1", "双语翻译、聊天设置。"]
@@ -275,14 +304,14 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     const flat = messages.map((m) => (m.role === "user" ? "【对方】" : "【你】") + m.content).join("\n") + "\n【你】";
     return await c.generateRaw(flat, "", false, false, system, Number(a.max));
   }
-  async function systemFor(av) {
+  async function systemFor(av, task) {
     const c = charOf(av) || {};
     const d = cdata(c);
     const me = await myPersona();
     const k = contact(av) || {};
     const parts = [];
     parts.push("你是「".concat(c.name || "", "」，现在正用手机和「").concat(me.name, "」发消息。"));
-    parts.push("【输出格式｜最高优先级】\n- 只输出要发出去的消息内容，禁止旁白、动作、心理、括号补充、名字前缀、引号。\n- 可以一次发 1～6 条，每条单独一行。\n- 每条尽量短：多数 1～20 字，偶尔可以稍长，但不要写成段落。\n- 不要用完整议论文式回答，不要逐条回应对方说的每一个点。");
+    if (!task) parts.push("【输出格式｜最高优先级】\n- 只输出要发出去的消息内容，禁止旁白、动作、心理、括号补充、名字前缀、引号。\n- 可以一次发 1～6 条，每条单独一行。\n- 每条尽量短：多数 1～20 字，偶尔可以稍长，但不要写成段落。\n- 不要用完整议论文式回答，不要逐条回应对方说的每一个点。");
     const desc = d.description || c.description, pers = d.personality || c.personality, scen = d.scenario || c.scenario, example = d.mes_example || c.mes_example;
     if (desc) parts.push("【你的人设】\n" + desc);
     if (pers) parts.push("【性格】\n" + pers);
@@ -300,8 +329,10 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     if (k.sum) parts.push("【你们之前在手机上聊过（摘要）】\n" + k.sum);
     const lr = langRule(av);
     if (lr) parts.push(lr);
-    parts.push("【消息习惯】\n- 像真人打字：口语、碎片、有时省略主语。\n- 可以连发好几条短的，而不是一条长的。\n- 允许：语气词（啊、嗯、哈哈、草、卧槽、好吧）、重复字（好好好、嗯嗯）、轻微错别字或标点随意。\n- 不要每句都用完整标点；可以少用句号，多用省略、感叹、问号。\n- 对方说完一件事，你可以只回其中一部分，或者先回情绪再补信息。\n- 有时可以反问、转移话题、突然联想到别的事，而不是一直顺着对方说。\n- 用性格决定语气：冷淡就短，热情就密，毒舌就损。不要为了完整而丢掉性格。");
-    parts.push("【情境】\n你现在在用手机聊天，可能正在忙、走路、躺着刷、刚看到消息。\n回复时可以自然带出这种状态（用文字表达，比如「等等我在外面」「刚看到」），但不要写动作描写。");
+    if (task) parts.push(task);
+    else parts.push("【消息习惯】\n- 像真人打字：口语、碎片、有时省略主语。\n- 可以连发好几条短的，而不是一条长的。\n- 允许：语气词（啊、嗯、哈哈、草、卧槽、好吧）、重复字（好好好、嗯嗯）、轻微错别字或标点随意。\n- 不要每句都用完整标点；可以少用句号，多用省略、感叹、问号。\n- 对方说完一件事，你可以只回其中一部分，或者先回情绪再补信息。\n- 有时可以反问、转移话题、突然联想到别的事，而不是一直顺着对方说。\n- 用性格决定语气：冷淡就短，热情就密，毒舌就损。不要为了完整而丢掉性格。");
+    if (!task) parts.push("【可以用的消息类型｜每种单独一行，标记放在行首】\n[表情包]表情的意思（比如：[表情包]开心转圈）\n[图片]照片里拍的是什么\n[语音]语音里说的话\n[转账]金额|备注\n[红包]金额|祝福语\n[拍一拍]\n[引用:对方的原话片段]你的回复\n对方给你转账或发红包时，可以用 [收下转账]、[退还转账]、[领取红包]。\n以文字为主，这些偶尔用，要符合人设和当下；不要每次都用，不要写在文字中间。");
+    if (!task) parts.push("【情境】\n你现在在用手机聊天，可能正在忙、走路、躺着刷、刚看到消息。\n回复时可以自然带出这种状态（用文字表达，比如「等等我在外面」「刚看到」），但不要写动作描写。");
     const sub = ctx().substituteParams || ((s) => s);
     return sub(parts.join("\n\n").replace(/\{\{char\}\}/gi, c.name || "").replace(/\{\{user\}\}/gi, me.name));
   }
@@ -311,11 +342,52 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     list.forEach((m) => {
       const role = m.r === "u" ? "user" : "assistant";
       const last = out[out.length - 1];
-      if (last && last.role === role) last.content += "\n" + m.t;
-      else out.push({ role, content: m.t });
+      const c = asText(m);
+      if (last && last.role === role) last.content += "\n" + c;
+      else out.push({ role, content: c });
     });
     if (!out.length || out[out.length - 1].role !== "user") out.push({ role: "user", content: "（对方没有说话，等你先发）" });
     return out;
+  }
+  const ST_TXT = { pend: "待收下", ok: "已收下", back: "已退还" };
+  function asText(m) {
+    const q = m.q ? "[引用:".concat(String(m.q.t).slice(0, 30), "]") : "";
+    switch (m.k) {
+      case "stk":
+        return "[表情包]" + (m.t || "");
+      case "img":
+        return "[图片]" + (m.t || "一张照片");
+      case "voice":
+        return "[语音]" + m.t;
+      case "tf":
+        return "[转账]".concat(m.amt, "|").concat(m.t || "", "（").concat(ST_TXT[m.st || "pend"], "）");
+      case "hb":
+        return "[红包]".concat(m.amt, "|").concat(m.t || "", "（").concat(m.st === "ok" ? "已领取" : "未领取", "）");
+      case "pat":
+        return "[拍一拍]";
+      case "sys":
+        return "（" + m.t + "）";
+      default:
+        return q + m.t;
+    }
+  }
+  const TAG_RE = /^[\[【［]\s*(表情包|表情|图片|照片|语音|转账|红包|拍一拍|收下转账|退还转账|领取红包|引用\s*[:：]([^\]】］]*))\s*[\]】］]\s*[:：]?\s*(.*)$/;
+  function tagMsg(line) {
+    const m = line.match(TAG_RE);
+    if (!m) return null;
+    const tag = m[1], rest = (m[3] || "").trim();
+    if (tag === "表情包" || tag === "表情") return { k: "stk", t: rest || "表情", n: hash(rest || "x") };
+    if (tag === "图片" || tag === "照片") return { k: "img", t: rest || "一张照片" };
+    if (tag === "语音") return rest ? { k: "voice", t: rest, dur: Math.max(2, Math.min(59, Math.round(rest.length / 3))) } : null;
+    if (tag === "转账" || tag === "红包") {
+      const [a, ...n] = rest.split(/[|｜]/);
+      const amt = (parseFloat(String(a).replace(/[^\d.]/g, "")) || 52).toFixed(2);
+      return { k: tag === "转账" ? "tf" : "hb", amt, t: n.join(" ").trim() || (tag === "红包" ? "恭喜发财，大吉大利" : ""), st: "pend" };
+    }
+    if (tag === "拍一拍") return { k: "pat" };
+    if (tag === "收下转账" || tag === "退还转账" || tag === "领取红包") return { k: "act", a: tag };
+    if (tag.startsWith("引用")) return rest ? { k: "", t: rest, q: { t: (m[2] || "").trim() } } : null;
+    return null;
   }
   const cleanLine = (s, name) => s.trim().replace(new RegExp("^(【你】|" + (name || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*[:：])"), "").replace(/^["“”]|["“”]$/g, "").trim();
   function splitReply(t, name, bi) {
@@ -323,6 +395,11 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     String(t || "").replace(/<think>[\s\S]*?<\/think>/gi, "").split(/\n+/).forEach((raw) => {
       let line = cleanLine(raw, name);
       if (!line) return;
+      const tg = tagMsg(line);
+      if (tg) {
+        out.push(tg);
+        return;
+      }
       const tm = line.match(/^(?:翻译|中文|译)[:：]\s*(.+)$/);
       const pv = out[out.length - 1];
       if (bi && tm && pv && !pv.tr) {
@@ -547,7 +624,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
       const list = S.contacts.slice().sort((a, b) => (b.t || 0) - (a.t || 0));
       body = list.length ? list.map((k) => {
         const m = (S.msgs[k.id] || []).slice(-1)[0];
-        return '<button type="button" class="stmp-row" data-chat="'.concat(esc(k.id), '"><span class="stmp-av" style="background-image:url(\'').concat(charAvatar(k.id), '\')"></span><span class="stmp-rm"><span class="stmp-rt"><b>').concat(esc(nameOf(k.id)), "</b><em>").concat(m ? fmtTime(m.ts) : "", '</em></span><span class="stmp-rs">').concat(m ? esc(m.t) : "还没有消息", "</span></span>").concat(k.unread ? '<i class="stmp-dot">'.concat(k.unread, "</i>") : "", "</button>");
+        return '<button type="button" class="stmp-row" data-chat="'.concat(esc(k.id), '"><span class="stmp-av" style="background-image:url(\'').concat(charAvatar(k.id), '\')"></span><span class="stmp-rm"><span class="stmp-rt"><b>').concat(esc(nameOf(k.id)), "</b><em>").concat(m ? fmtTime(m.ts) : "", '</em></span><span class="stmp-rs">').concat(m ? esc(m.k ? { stk: "[表情包]", img: "[图片]", voice: "[语音]", tf: "[转账]", hb: "[红包]" }[m.k] || m.t || "" : m.t) : "还没有消息", "</span></span>").concat(k.unread ? '<i class="stmp-dot">'.concat(k.unread, "</i>") : "", "</button>");
       }).join("") : '<div class="stmp-empty">还没有好友。去「添加好友」把角色加进来。</div>';
     } else if (tab === "add") {
       title = "添加好友";
@@ -562,7 +639,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         const isMe = p.who === "@me";
         const nm = isMe ? me.name : nameOf(p.who);
         const av = isMe ? me.id ? personaAvatar(me.id) : "" : charAvatar(p.who);
-        return '<div class="stmp-post"><span class="stmp-av" style="background-image:url(\''.concat(av, '\')"></span><div class="stmp-pm"><b>').concat(esc(nm), "</b><p>").concat(nl(p.text), "</p>").concat(p.tr ? '<p class="stmp-tr">'.concat(nl(p.tr), "</p>") : "", '<div class="stmp-pf"><em>').concat(fmtTime(p.ts), '</em><button type="button" class="stmp-like').concat(p.liked ? " on" : "", '" data-like="').concat(i, '">').concat(I(IC.heart, 16), "</button>").concat(isMe ? '<button type="button" class="stmp-mdel" data-mdel="'.concat(i, '">删除</button>') : "", "</div>").concat((p.cm || []).length ? '<div class="stmp-cm">'.concat(p.cm.map((c) => "<div><b>".concat(esc(nameOf(c.who)), "</b>：").concat(esc(c.t), "</div>")).join(""), "</div>") : "", "</div></div>");
+        return '<div class="stmp-post"><span class="stmp-av" style="background-image:url(\''.concat(av, '\')"></span><div class="stmp-pm"><b>').concat(esc(nm), "</b><p>").concat(nl(p.text), "</p>").concat(p.tr ? '<p class="stmp-tr">'.concat(nl(p.tr), "</p>") : "").concat(p.img ? '<span class="stmp-card img"><small>图片</small>'.concat(nl(p.img), "</span>") : "", '<div class="stmp-pf"><em>').concat(fmtTime(p.ts), '</em><button type="button" class="stmp-like').concat(p.liked ? " on" : "", '" data-like="').concat(i, '">').concat(I(IC.heart, 16), "</button>").concat(isMe ? '<button type="button" class="stmp-mdel" data-mdel="'.concat(i, '">删除</button>') : "", "</div>").concat((p.likes || []).length || p.liked ? '<div class="stmp-lk2">'.concat(I(IC.heart, 13), " ").concat(esc([p.liked ? me.name : ""].concat((p.likes || []).map(nameOf)).filter(Boolean).join("、")), "</div>") : "").concat((p.cm || []).length ? '<div class="stmp-cm">'.concat(p.cm.map((c) => "<div><b>".concat(esc(nameOf(c.who)), "</b>：").concat(esc(c.t), "</div>")).join(""), "</div>") : "", "</div></div>");
       }).join("") : '<div class="stmp-empty">点右上角刷新，看看好友们发了什么。</div>');
     } else {
       title = "我";
@@ -643,6 +720,20 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
       }, 250);
     });
   };
+  const MOM_TASK = (bi) => "【现在发一条朋友圈｜最高优先级】像真人发的日常：一到三句话，可以带一点心情，符合人设和最近发生的事。只输出朋友圈正文，不要引号、不要旁白。如果配了照片，最后另起一行写「[图片]照片里拍的是什么」。" + (bi ? "正文用你的母语写，正文后另起一行写「|||」加上整条的简体中文翻译。" : "");
+  const CM_TASK = (who, txt) => "【现在在朋友圈评论｜最高优先级】".concat(who, " 发了朋友圈：「").concat(txt, "」。你在下面评论一句，口语、短，符合你和 TA 的关系。只输出评论内容，一句话，不要引号。");
+  async function comment(k, p, who) {
+    const t = strip(await gen(await systemFor(k.id, CM_TASK(who, p.text + (p.img ? "（配图：" + p.img + "）" : ""))), [{ role: "user", content: "评论这条朋友圈。" }])).split("\n")[0].replace(/^["“「]|["”」]$/g, "").trim();
+    if (t) p.cm.push({ who: k.id, t: t.slice(0, 120) });
+  }
+  function interact(p, me) {
+    const others = S.contacts.filter((k) => k.id !== p.who).sort(() => Math.random() - 0.5);
+    p.likes = p.likes || [];
+    others.slice(0, Math.ceil(others.length * (0.4 + Math.random() * 0.4))).forEach((k) => {
+      if (!p.likes.includes(k.id)) p.likes.push(k.id);
+    });
+    return others.slice(0, Math.min(2, others.length));
+  }
   async function refreshMoments() {
     if (!S.contacts.length) {
       toast("先添加好友");
@@ -650,25 +741,38 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     }
     const pick = S.contacts.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(3, S.contacts.length));
     toast("好友们在发朋友圈…");
+    const me = await myPersona();
     for (const k of pick) {
       try {
         const bi = biOn(k.id);
-        const sys = (await systemFor(k.id)).replace(/【规则】[\s\S]*$/, "【规则】现在发一条朋友圈：一到三句话，像真人发的日常，可以带一点心情。只输出朋友圈正文，不要引号、不要旁白。" + (bi ? "用你的母语写，最后另起一行写「|||」加上整条的简体中文翻译。" : ""));
-        const t = (await gen(sys, [{ role: "user", content: "发一条朋友圈。" }])).replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-        if (t) {
-          let o = t, tr = "";
-          const j = t.indexOf("|||");
-          if (j >= 0) {
-            o = t.slice(0, j).trim();
-            tr = t.slice(j + 3).trim();
+        const raw = strip(await gen(await systemFor(k.id, MOM_TASK(bi)), [{ role: "user", content: "发一条朋友圈。" }]));
+        if (!raw) continue;
+        let img = "";
+        const body = raw.split("\n").filter((l) => {
+          const m = l.match(/^[\[【]\s*(图片|照片)\s*[\]】]\s*[:：]?\s*(.*)$/);
+          if (m) {
+            img = m[2].trim() || "一张照片";
+            return false;
           }
-          if (bi && !tr && !isZh(o)) {
-            const m = { r: "c", t: o };
-            await fillTr([m]);
-            tr = m.tr || "";
-          }
-          S.moments.unshift({ who: k.id, text: o.slice(0, 300), tr: bi ? tr : "", ts: Date.now(), liked: false, cm: [] });
+          return true;
+        }).join("\n").trim();
+        let o = body, tr = "";
+        const j = body.indexOf("|||");
+        if (j >= 0) {
+          o = body.slice(0, j).trim();
+          tr = body.slice(j + 3).trim();
         }
+        if (bi && !tr && !isZh(o)) {
+          const m = { r: "c", t: o };
+          await fillTr([m]);
+          tr = m.tr || "";
+        }
+        const p = { who: k.id, text: o.slice(0, 300), tr: bi ? tr : "", img, ts: Date.now(), liked: false, cm: [], likes: [] };
+        S.moments.unshift(p);
+        const cs = interact(p, me);
+        if (cs[0] && Math.random() < 0.7) await comment(cs[0], p, nameOf(k.id));
+        save();
+        if (top().v === "messages") render();
       } catch (e) {
         toast(e.message || "生成失败");
         break;
@@ -691,18 +795,16 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     S.moments.unshift(p);
     save();
     pop();
-    const k = S.contacts[Math.floor(Math.random() * S.contacts.length)];
-    if (k) {
+    const me = await myPersona();
+    const cs = interact(p, me);
+    save();
+    for (const k of cs) {
       try {
-        const me = await myPersona();
-        const sys = (await systemFor(k.id)).replace(/【规则】[\s\S]*$/, "【规则】".concat(me.name, " 刚发了一条朋友圈，你在下面评论一句。只输出评论内容，一句话。"));
-        const t = (await gen(sys, [{ role: "user", content: "朋友圈：" + v }])).replace(/<think>[\s\S]*?<\/think>/gi, "").trim().split("\n")[0];
-        if (t) {
-          p.cm.push({ who: k.id, t: t.slice(0, 120) });
-          save();
-          if (top().v === "messages") render();
-        }
+        await comment(k, p, me.name);
+        save();
+        if (top().v === "messages") render();
       } catch (x) {
+        break;
       }
     }
   });
@@ -722,11 +824,12 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
       lastTs = m.ts;
       const next = list[i + 1];
       const tail = !next || next.r !== m.r || next.ts - m.ts > 5 * 60 * 1e3;
-      html += '<div class="stmp-b '.concat(m.r === "u" ? "me" : "them").concat(tail ? " tail" : "", '" data-m="').concat(i, '"><span>').concat(nl(m.t)).concat(m.tr && !m.trHide ? '<em class="stmp-tr">'.concat(nl(m.tr), "</em>") : "", "</span></div>");
+      if (m.k === "pat" || m.k === "sys") html += '<div class="stmp-time" data-m="'.concat(i, '">').concat(esc(m.t), "</div>");
+      else html += '<div class="stmp-b '.concat(m.r === "u" ? "me" : "them").concat(tail ? " tail" : "").concat(m.k ? " k-" + m.k : "", '" data-m="').concat(i, '">').concat(bodyOf(m), "</div>");
       if (i === lastUser && m.read) html += '<div class="stmp-read">'.concat(fmtTime(m.readTs || m.ts), " 已读</div>");
     });
     if (s.typing) html += '<div class="stmp-b them tail typing"><span><i></i><i></i><i></i></span></div>';
-    return '<div class="stmp-chatbg"'.concat(k.bg ? " style=\"background-image:url('".concat(k.bg, "')\"") : "", '></div>\n      <div class="stmp-chd"><button type="button" class="stmp-cb" data-act="back">').concat(I(IC.back), '</button><button type="button" class="stmp-cwho" data-act="info"><span class="stmp-av" style="background-image:url(\'').concat(charAvatar(s.id), '\')"></span><span class="stmp-cn">').concat(esc(nameOf(s.id))).concat(I(IC.chev, 12), '</span></button><button type="button" class="stmp-cb" data-act="info">').concat(I(IC.more), '</button></div>\n      <div class="stmp-msgs stmp-scroll">').concat(html || '<div class="stmp-time">发消息给 ' + esc(nameOf(s.id)) + "。发完再点一下发送，对方才会回复。</div>", '</div>\n      <div class="stmp-in"><button type="button" class="stmp-plus" data-act="plus">').concat(I(IC.plus, 20), '</button><div class="stmp-field"><textarea rows="1" placeholder="发消息" data-in="1"></textarea><button type="button" class="stmp-send" data-act="send" aria-label="发送">').concat(I(IC.up, 18), "</button></div></div>");
+    return '<div class="stmp-chatbg"'.concat(k.bg ? " style=\"background-image:url('".concat(k.bg, "')\"") : "", '></div>\n      <div class="stmp-chd"><button type="button" class="stmp-cb" data-act="back">').concat(I(IC.back), '</button><button type="button" class="stmp-cwho" data-act="info"><span class="stmp-av" style="background-image:url(\'').concat(charAvatar(s.id), '\')"></span><span class="stmp-cn">').concat(esc(nameOf(s.id))).concat(I(IC.chev, 12), '</span></button><button type="button" class="stmp-cb" data-act="info">').concat(I(IC.more), '</button></div>\n      <div class="stmp-msgs stmp-scroll">').concat(html || '<div class="stmp-time">发消息给 ' + esc(nameOf(s.id)) + "。发完再点一下发送，对方才会回复。</div>", "</div>\n      ").concat(s.quote ? '<div class="stmp-qbar"><span>'.concat(esc(s.quote.who), "：").concat(esc(String(s.quote.t).slice(0, 40)), '</span><button type="button" data-act="qx">').concat(I(IC.x, 14), "</button></div>") : "", '\n      <div class="stmp-in"><button type="button" class="stmp-plus" data-act="plus">').concat(I(IC.plus, 20), '</button><div class="stmp-field"><textarea rows="1" placeholder="发消息" data-in="1"></textarea><button type="button" class="stmp-send" data-act="send" aria-label="发送">').concat(I(IC.up, 18), "</button></div></div>");
   };
   A.chat = (el, s) => {
     const ta = el.querySelector("[data-in]");
@@ -760,14 +863,39 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         push("chatset", { id: s.id });
         return;
       }
+      if (av === "qx") {
+        s.quote = null;
+        s.draft = ta.value;
+        render();
+        return;
+      }
       if (av === "plus") {
-        sheet([{ t: "让对方回复", f: () => reply(s) }, { t: "聊天设置", f: () => push("chatset", { id: s.id }) }]);
+        s.draft = ta.value;
+        const me = await myPersona();
+        const send = (m) => {
+          (S.msgs[s.id] = S.msgs[s.id] || []).push(Object.assign({ r: "u", ts: Date.now() }, m));
+          contact(s.id).t = Date.now();
+          save();
+          render();
+        };
+        sheet([
+          { t: "表情包", f: () => stkPanel((n) => send({ k: "stk", n, t: "表情" })) },
+          { t: "图片（从相册）", f: () => pickImage((u) => form("这张图片拍的是什么", [{ label: "给对方看的描述，可以不填", ph: "比如：楼下的猫" }], (v) => send({ k: "img", src: u, t: v[0] || "一张照片" })), 900) },
+          { t: "图片（写描述）", f: () => form("发一张图片", [{ label: "图片里是什么", ph: "比如：刚做好的蛋糕", need: 1, multi: 1 }], (v) => send({ k: "img", t: v[0] })) },
+          { t: "语音", f: () => form("发语音", [{ label: "语音里说的话", ph: "想说的话", need: 1, multi: 1 }], (v) => send({ k: "voice", t: v[0], dur: Math.max(2, Math.min(59, Math.round(v[0].length / 3))) })) },
+          { t: "转账", f: () => form("转账", [{ label: "金额", ph: "0.00", num: 1, need: 1 }, { label: "备注", ph: "可以不填" }], (v) => send({ k: "tf", amt: (parseFloat(v[0]) || 0).toFixed(2), t: v[1], st: "pend" })) },
+          { t: "红包", f: () => form("发红包", [{ label: "金额", ph: "0.00", num: 1, need: 1 }, { label: "祝福语", ph: "恭喜发财，大吉大利" }], (v) => send({ k: "hb", amt: (parseFloat(v[0]) || 0).toFixed(2), t: v[1] || "恭喜发财，大吉大利", st: "pend" })) },
+          { t: "拍一拍", f: () => send({ k: "pat", t: "你拍了拍 ".concat(nameOf(s.id)) }) },
+          { t: "让对方回复", f: () => reply(s) },
+          { t: "聊天设置", f: () => push("chatset", { id: s.id }) }
+        ]);
         return;
       }
       if (av === "send") {
         const v = ta.value.trim();
         if (v) {
-          (S.msgs[s.id] = S.msgs[s.id] || []).push({ r: "u", t: v, ts: Date.now() });
+          (S.msgs[s.id] = S.msgs[s.id] || []).push(Object.assign({ r: "u", t: v, ts: Date.now() }, s.quote ? { q: s.quote } : {}));
+          s.quote = null;
           contact(s.id).t = Date.now();
           save();
           ta.value = "";
@@ -779,14 +907,54 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
       const b = t.closest("[data-m]");
       if (b) {
         const i = +b.dataset.m, list = S.msgs[s.id], m = list[i];
+        if (m.k === "pat" || m.k === "sys") {
+          sheet([{ t: "删除", red: true, f: () => {
+            list.splice(i, 1);
+            save();
+            render();
+          } }]);
+          return;
+        }
+        if (m.r === "c" && (m.k === "tf" || m.k === "hb") && (m.st || "pend") === "pend") {
+          const done = (st, txt) => {
+            m.st = st;
+            list.push({ r: "u", k: "sys", t: txt, ts: Date.now() });
+            save();
+            render();
+          };
+          sheet(m.k === "tf" ? [{ t: "收下 ¥" + m.amt, f: () => done("ok", "你收下了转账") }, { t: "退还", red: true, f: () => done("back", "你退还了转账") }] : [{ t: "打开红包", f: () => {
+            done("ok", "你领取了 " + nameOf(s.id) + " 的红包");
+            toast("¥" + m.amt);
+          } }]);
+          return;
+        }
+        const quote = { t: "引用", f: () => {
+          s.quote = { who: m.r === "u" ? "我" : nameOf(s.id), t: m.k ? asText(m) : m.t };
+          s.draft = el.querySelector("[data-in]").value;
+          render();
+        } };
         const copy = { t: "复制", f: () => {
           try {
-            navigator.clipboard.writeText(m.t);
+            navigator.clipboard.writeText(m.t || "");
             toast("已复制");
           } catch (x) {
           }
         } };
-        if (m.r === "u") sheet([{ t: "撤回", red: true, f: () => {
+        if (m.k) {
+          sheet([quote, ...m.r === "c" ? [{ t: "重新回复", f: () => {
+            let j = list.length;
+            while (j > 0 && list[j - 1].r === "c") j--;
+            list.splice(j);
+            save();
+            reply(s);
+          } }] : [], { t: m.r === "u" ? "撤回" : "删除", red: true, f: () => {
+            list.splice(i, 1);
+            save();
+            render();
+          } }]);
+          return;
+        }
+        if (m.r === "u") sheet([quote, { t: "撤回", red: true, f: () => {
           list.splice(i, 1);
           save();
           render();
@@ -803,7 +971,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         } }] : !isZh(m.t) ? [{ t: "翻译", f: async () => {
           await fillTr([m]);
           render();
-        } }] : [], copy, { t: "重新回复", f: () => {
+        } }] : [], quote, copy, { t: "重新回复", f: () => {
           let j = list.length;
           while (j > 0 && list[j - 1].r === "c") j--;
           list.splice(j);
@@ -818,6 +986,87 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     });
   };
   let busy = false;
+  function pushPart(av, p) {
+    const list = S.msgs[av] = S.msgs[av] || [];
+    const who = nameOf(av);
+    if (p.k === "act") {
+      const want = p.a === "领取红包" ? "hb" : "tf";
+      let m2 = null;
+      for (let i = list.length - 1; i >= 0; i--) if (list[i].r === "u" && list[i].k === want && (list[i].st || "pend") === "pend") {
+        m2 = list[i];
+        break;
+      }
+      if (!m2) return false;
+      m2.st = p.a === "退还转账" ? "back" : "ok";
+      list.push({ r: "c", k: "sys", t: p.a === "领取红包" ? "".concat(who, " 领取了你的红包") : p.a === "退还转账" ? "".concat(who, " 退还了你的转账") : "".concat(who, " 收下了你的转账"), ts: Date.now() });
+      return true;
+    }
+    if (p.k === "pat") {
+      list.push({ r: "c", k: "pat", t: "".concat(who, " 拍了拍你"), ts: Date.now() });
+      return true;
+    }
+    const m = Object.assign({ r: "c", ts: Date.now() }, p);
+    if (!m.k) delete m.k;
+    if (m.q && !m.q.who) m.q.who = "我";
+    list.push(m);
+    return true;
+  }
+  function form(title, fields, ok) {
+    const n = D.createElement("div");
+    n.className = "stmp-dlg";
+    n.innerHTML = '<div class="stmp-dlg-c"><b>'.concat(esc(title), "</b>").concat(fields.map((f, i) => "<label><span>".concat(esc(f.label), '</span><div class="stmp-fieldrow"><').concat(f.multi ? 'textarea rows="3"' : "input", ' data-i="').concat(i, '" ').concat(f.num ? 'inputmode="decimal"' : "", ' placeholder="').concat(esc(f.ph || ""), '" value="').concat(esc(f.v || ""), '">').concat(f.multi ? esc(f.v || "") + "</textarea>" : "", '<button type="button" class="stmp-clr" data-x="').concat(i, '">').concat(I(IC.x, 14), "</button></div></label>")).join(""), '<div class="stmp-dlg-b"><button type="button" data-a="no">取消</button><button type="button" data-a="ok" class="pri">好</button></div></div>');
+    root.querySelector(".stmp-phone").appendChild(n);
+    const ins = [].slice.call(n.querySelectorAll("[data-i]"));
+    setTimeout(() => ins[0] && ins[0].focus(), 50);
+    n.addEventListener("click", (e) => {
+      const x = e.target.closest("[data-x]");
+      if (x) {
+        ins[+x.dataset.x].value = "";
+        ins[+x.dataset.x].focus();
+        return;
+      }
+      const b = e.target.closest("[data-a]");
+      if (!b && e.target !== n) return;
+      if (b && b.dataset.a === "ok") {
+        const v = ins.map((x2) => x2.value.trim());
+        if (fields.some((f, i) => f.need && !v[i])) {
+          toast("还没填");
+          return;
+        }
+        n.remove();
+        ok(v);
+      } else n.remove();
+    });
+  }
+  function stkPanel(cb) {
+    const n = D.createElement("div");
+    n.className = "stmp-sheet";
+    n.innerHTML = '<div class="stmp-stkp">'.concat(Array.from({ length: STK_N }, (_, i) => '<button type="button" data-k="'.concat(i, '" style="').concat(stkStyle(i), '" aria-label="表情"></button>')).join(""), "</div>");
+    root.querySelector(".stmp-phone").appendChild(n);
+    n.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-k]");
+      if (e.target === n || b) {
+        n.remove();
+        if (b) cb(+b.dataset.k);
+      }
+    });
+  }
+  function bodyOf(m) {
+    const q = m.q ? '<i class="stmp-q">'.concat(esc(m.q.who || "")).concat(m.q.who ? "：" : "").concat(esc(String(m.q.t).slice(0, 40)), "</i>") : "";
+    switch (m.k) {
+      case "stk":
+        return '<div class="stmp-stk" style="'.concat(stkStyle(m.n != null ? m.n : hash(m.t || "x")), '" title="').concat(esc(m.t || ""), '"></div>');
+      case "img":
+        return m.src ? '<img class="stmp-pic" src="'.concat(m.src, '" alt="">') : '<span class="stmp-card img"><small>图片</small>'.concat(nl(m.t), "</span>");
+      case "voice":
+        return '<span class="stmp-voice"><b>'.concat(I('<path d="M8 9a5 5 0 0 1 0 6M11 6a9 9 0 0 1 0 12M5 11.5v1"/>', 16), " ").concat(m.dur || 3, "″</b><em>").concat(nl(m.t), "</em></span>");
+      case "tf":
+      case "hb":
+        return '<span class="stmp-card money '.concat(m.k).concat(m.st && m.st !== "pend" ? " done" : "", '"><small>').concat(m.k === "tf" ? "转账" : "红包", "</small><b>").concat(m.k === "tf" ? "¥" + esc(m.amt) : esc(m.t || "恭喜发财，大吉大利"), "</b><em>").concat(m.k === "tf" ? esc(m.t || "") + (m.t ? " · " : "") + ST_TXT[m.st || "pend"] : m.st === "ok" ? "已领取 ¥" + esc(m.amt) : "未领取", "</em></span>");
+      default:
+        return "<span>".concat(q).concat(nl(m.t)).concat(m.tr && !m.trHide ? '<em class="stmp-tr">'.concat(nl(m.tr), "</em>") : "", "</span>");
+    }
+  }
   async function reply(s) {
     if (busy) return;
     busy = true;
@@ -842,7 +1091,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         toast("对方没有回复");
       }
       for (let i = 0; i < parts.length; i++) {
-        list.push({ r: "c", t: parts[i].t, tr: parts[i].tr || "", ts: Date.now() });
+        if (!pushPart(id, parts[i])) continue;
         contact(id).t = Date.now();
         save();
         if (top() === s) {
@@ -852,7 +1101,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         } else contact(id).unread = (contact(id).unread || 0) + 1;
       }
       if (bi) {
-        await fillTr(list.slice(-parts.length));
+        await fillTr(list.slice(-parts.length).filter((m) => !m.k));
       }
     } catch (e) {
       s.typing = false;
@@ -1157,7 +1406,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   V.settings = () => {
     const a = S.api, L = S.look;
     const chips = (k, list, cur) => '<div class="stmp-chips">'.concat(list.map((x) => '<button type="button" class="'.concat(String(cur) === String(x[0]) ? "on" : "", '" data-chip="').concat(k, '" data-v="').concat(x[0], '">').concat(x[1], "</button>")).join(""), "</div>");
-    return hdr("设置") + '<div class="stmp-body stmp-scroll">\n      <div class="stmp-gl">回复用哪个 API</div><div class="stmp-group pad">'.concat(chips("mode", [["st", "酒馆当前的连接"], ["custom", "自己添加的连接"]], a.mode), "</div>\n      ").concat(a.mode === "custom" ? '<div class="stmp-group">'.concat(a.list.map((c, i) => '<button type="button" class="stmp-cell" data-conn="'.concat(i, '"><span class="stmp-en"><b>').concat(esc(c.name || "未命名"), "</b><em>").concat(esc(c.model || "没选模型"), "</em></span><span>").concat(i === a.active ? '<i class="stmp-on">'.concat(I(IC.check, 18), "</i>") : "", '<button type="button" class="stmp-lk" data-edit="').concat(i, '">编辑</button></span></button>')).join(""), '<button type="button" class="stmp-cell blue" data-act="newconn">').concat(I(IC.plus, 16), " 添加连接</button></div>") : "", '\n      <div class="stmp-gl">双语翻译</div><div class="stmp-group pad">').concat(chips("bi", [[1, "开"], [0, "关"]], S.bi ? 1 : 0), '<div class="stmp-lab" style="margin:10px 0 0">外国角色用母语发消息，下面带中文翻译。每个角色的母语在聊天页右上角改。</div></div>\n      <div class="stmp-gl">回复</div><div class="stmp-group pad">\n        <div class="stmp-sl"><span>温度</span><input type="range" min="0" max="2" step="0.05" value="').concat(a.temp, '" data-r="temp"><em>').concat(a.temp, '</em></div>\n        <div class="stmp-sl"><span>最长回复</span><input type="range" min="100" max="4000" step="50" value="').concat(a.max, '" data-r="max"><em>').concat(a.max, '</em></div>\n        <div class="stmp-sl"><span>带上几条记录</span><input type="range" min="4" max="100" step="2" value="').concat(a.ctx, '" data-r="ctx"><em>').concat(a.ctx, '</em></div></div>\n      <div class="stmp-gl">美化</div><div class="stmp-group pad"><div class="stmp-lab">外观</div>').concat(chips("lmode", [["day", "日间"], ["night", "夜间"]], L.mode), '<div class="stmp-lab">我的气泡</div>').concat(chips("bubble", [["blue", "蓝色"], ["gray", "灰色"], ["mono", "黑白"]], L.bubble), '</div>\n      <div class="stmp-group"><button type="button" class="stmp-cell" data-act="wall">主屏壁纸<span>').concat(L.wall ? '<i class="stmp-thumb" style="background-image:url(\''.concat(L.wall, "')\"></i>") : I(IC.chev, 16), "</span></button>").concat(L.wall ? '<button type="button" class="stmp-cell" data-act="wallclr">恢复默认壁纸</button>' : "", '</div>\n      <div class="stmp-gl">正文联动</div><div class="stmp-group pad"><div class="stmp-lab">手机知道正文</div>').concat(chips("lp", [[1, "开"], [0, "关"]], S.link.toPhone ? 1 : 0), '<div class="stmp-lab">正文知道手机（知情范围）</div>').concat(chips("lm", [["char", "只有正在聊的角色"], ["all", "所有好友"], ["off", "关"]], S.link.toMain), '<div class="stmp-lab">正文里说发了消息，手机自动收到</div>').concat(chips("la", [[1, "开"], [0, "关"]], S.link.auto ? 1 : 0), '\n        <div class="stmp-sl"><span>带几楼正文</span><input type="range" min="2" max="40" step="1" value="').concat(S.link.n, '" data-l="n"><em>').concat(S.link.n, '</em></div>\n        <div class="stmp-sl"><span>注入几条手机</span><input type="range" min="2" max="60" step="1" value="').concat(S.link.m, '" data-l="m"><em>').concat(S.link.m, '</em></div>\n        <div class="stmp-lab" style="margin:10px 0 0">单个好友可以在聊天设置里关掉「正文知道这个聊天」，也能生成聊天摘要。</div></div>\n      <div class="stmp-gl">数据分开存</div><div class="stmp-group pad">').concat(chips("iso", [["main", "全部共用"], ["char", "按角色卡"], ["chat", "按聊天"]], S.iso), '<div class="stmp-lab" style="margin:10px 0 0">按角色卡或按聊天时，换卡、新开聊天不会串数据。</div></div>\n      <div class="stmp-gl">备份</div><div class="stmp-group"><button type="button" class="stmp-cell" data-act="exp">导出备份文件<span>').concat(I(IC.chev, 16), '</span></button><button type="button" class="stmp-cell" data-act="imp">导入备份文件<span>').concat(I(IC.chev, 16), '</span></button><button type="button" class="stmp-cell" data-act="tost">现在存进酒馆<span>').concat(I(IC.chev, 16), '</span></button><button type="button" class="stmp-cell" data-act="fromst">从酒馆恢复<span>').concat(I(IC.chev, 16), '</span></button></div>\n      <div class="stmp-group pad"><div class="stmp-lab">每次改动自动存进酒馆</div>').concat(chips("tost", [[1, "开"], [0, "关"]], S.toSt ? 1 : 0), '</div>\n      <div class="stmp-gl">更新日志 <em>').concat(VERSION, '</em></div><div class="stmp-group pad">').concat(CHANGELOG.map((x) => '<div class="stmp-lab" style="margin:0 0 8px"><b>'.concat(x[0], "</b> ").concat(esc(x[1]), "</div>")).join(""), '</div>\n      <div class="stmp-gl">入口</div><div class="stmp-group pad">').concat(chips("fab", [[1, "显示悬浮按钮"], [0, "只放在魔法棒里"]], S.fab.show ? 1 : 0), '</div>\n      <div class="stmp-tip">每个聊天自己的背景、备注和世界书，在聊天页右上角设置。</div></div>');
+    return hdr("设置") + '<div class="stmp-body stmp-scroll">\n      <div class="stmp-gl">回复用哪个 API</div><div class="stmp-group pad">'.concat(chips("mode", [["st", "酒馆当前的连接"], ["custom", "自己添加的连接"]], a.mode), "</div>\n      ").concat(a.mode === "custom" ? '<div class="stmp-group">'.concat(a.list.map((c, i) => '<button type="button" class="stmp-cell" data-conn="'.concat(i, '"><span class="stmp-en"><b>').concat(esc(c.name || "未命名"), "</b><em>").concat(esc(c.model || "没选模型"), "</em></span><span>").concat(i === a.active ? '<i class="stmp-on">'.concat(I(IC.check, 18), "</i>") : "", '<button type="button" class="stmp-lk" data-edit="').concat(i, '">编辑</button></span></button>')).join(""), '<button type="button" class="stmp-cell blue" data-act="newconn">').concat(I(IC.plus, 16), " 添加连接</button></div>") : "", '\n      <div class="stmp-gl">双语翻译</div><div class="stmp-group pad">').concat(chips("bi", [[1, "开"], [0, "关"]], S.bi ? 1 : 0), '<div class="stmp-lab" style="margin:10px 0 0">外国角色用母语发消息，下面带中文翻译。每个角色的母语在聊天页右上角改。</div></div>\n      <div class="stmp-gl">回复</div><div class="stmp-group pad">\n        <div class="stmp-sl"><span>温度</span><input type="range" min="0" max="2" step="0.05" value="').concat(a.temp, '" data-r="temp"><em>').concat(a.temp, '</em></div>\n        <div class="stmp-sl"><span>最长回复</span><input type="range" min="100" max="4000" step="50" value="').concat(a.max, '" data-r="max"><em>').concat(a.max, '</em></div>\n        <div class="stmp-sl"><span>带上几条记录</span><input type="range" min="4" max="100" step="2" value="').concat(a.ctx, '" data-r="ctx"><em>').concat(a.ctx, '</em></div></div>\n      <div class="stmp-gl">美化</div><div class="stmp-group pad"><div class="stmp-lab">外观</div>').concat(chips("lmode", [["day", "日间"], ["night", "夜间"]], L.mode), '<div class="stmp-lab">我的气泡</div>').concat(chips("bubble", [["blue", "蓝色"], ["gray", "灰色"], ["mono", "黑白"]], L.bubble), '</div>\n      <div class="stmp-group"><button type="button" class="stmp-cell" data-act="wall">主屏壁纸<span>').concat(L.wall ? '<i class="stmp-thumb" style="background-image:url(\''.concat(L.wall, "')\"></i>") : I(IC.chev, 16), "</span></button>").concat(L.wall ? '<button type="button" class="stmp-cell" data-act="wallclr">恢复默认壁纸</button>' : "", '</div>\n      <div class="stmp-gl">正文联动</div><div class="stmp-group pad"><div class="stmp-lab">手机知道正文</div>').concat(chips("lp", [[1, "开"], [0, "关"]], S.link.toPhone ? 1 : 0), '<div class="stmp-lab">正文知道手机（知情范围）</div>').concat(chips("lm", [["char", "只有正在聊的角色"], ["all", "所有好友"], ["off", "关"]], S.link.toMain), '<div class="stmp-lab">正文里说发了消息，手机自动收到</div>').concat(chips("la", [[1, "开"], [0, "关"]], S.link.auto ? 1 : 0), '\n        <div class="stmp-sl"><span>带几楼正文</span><input type="range" min="2" max="40" step="1" value="').concat(S.link.n, '" data-l="n"><em>').concat(S.link.n, '</em></div>\n        <div class="stmp-sl"><span>注入几条手机</span><input type="range" min="2" max="60" step="1" value="').concat(S.link.m, '" data-l="m"><em>').concat(S.link.m, '</em></div>\n        <div class="stmp-lab" style="margin:10px 0 0">单个好友可以在聊天设置里关掉「正文知道这个聊天」，也能生成聊天摘要。</div></div>\n      <div class="stmp-gl">角色主动发消息</div><div class="stmp-group pad">').concat(chips("act", [[1, "开"], [0, "关"]], S.act.on ? 1 : 0), '<div class="stmp-sl"><span>多久没聊就找你</span><input type="range" min="10" max="360" step="10" value="').concat(S.act.min, '" data-act2="min"><em>').concat(S.act.min, ' 分钟</em></div><div class="stmp-lab" style="margin:10px 0 0">酒馆页面开着的时候才会发，会用掉 API 额度。</div></div>\n      <div class="stmp-gl">数据分开存</div><div class="stmp-group pad">').concat(chips("iso", [["main", "全部共用"], ["char", "按角色卡"], ["chat", "按聊天"]], S.iso), '<div class="stmp-lab" style="margin:10px 0 0">按角色卡或按聊天时，换卡、新开聊天不会串数据。</div></div>\n      <div class="stmp-gl">备份</div><div class="stmp-group"><button type="button" class="stmp-cell" data-act="exp">导出备份文件<span>').concat(I(IC.chev, 16), '</span></button><button type="button" class="stmp-cell" data-act="imp">导入备份文件<span>').concat(I(IC.chev, 16), '</span></button><button type="button" class="stmp-cell" data-act="tost">现在存进酒馆<span>').concat(I(IC.chev, 16), '</span></button><button type="button" class="stmp-cell" data-act="fromst">从酒馆恢复<span>').concat(I(IC.chev, 16), '</span></button></div>\n      <div class="stmp-group pad"><div class="stmp-lab">每次改动自动存进酒馆</div>').concat(chips("tost", [[1, "开"], [0, "关"]], S.toSt ? 1 : 0), '</div>\n      <div class="stmp-gl">更新日志 <em>').concat(VERSION, '</em></div><div class="stmp-group pad">').concat(CHANGELOG.map((x) => '<div class="stmp-lab" style="margin:0 0 8px"><b>'.concat(x[0], "</b> ").concat(esc(x[1]), "</div>")).join(""), '</div>\n      <div class="stmp-gl">入口</div><div class="stmp-group pad">').concat(chips("fab", [[1, "显示悬浮按钮"], [0, "只放在魔法棒里"]], S.fab.show ? 1 : 0), '</div>\n      <div class="stmp-tip">每个聊天自己的背景、备注和世界书，在聊天页右上角设置。</div></div>');
   };
   A.settings = (el, s) => {
     const keep = () => {
@@ -1166,6 +1415,11 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     el.querySelectorAll("[data-r]").forEach((r) => r.addEventListener("input", () => {
       S.api[r.dataset.r] = Number(r.value);
       r.nextElementSibling.textContent = r.value;
+      save();
+    }));
+    el.querySelectorAll("[data-act2]").forEach((r) => r.addEventListener("input", () => {
+      S.act.min = Number(r.value);
+      r.nextElementSibling.textContent = r.value + " 分钟";
       save();
     }));
     el.querySelectorAll("[data-l]").forEach((r) => r.addEventListener("input", () => {
@@ -1195,6 +1449,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         else if (k === "lm") S.link.toMain = v;
         else if (k === "la") S.link.auto = v === "1";
         else if (k === "tost") S.toSt = v === "1";
+        else if (k === "act") S.act.on = v === "1";
         else if (k === "iso") {
           S.iso = v;
           save();
@@ -1430,7 +1685,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     const parts = splitReply(text, c && c.name, biOn(av));
     if (!parts.length) return;
     const list = S.msgs[av] = S.msgs[av] || [];
-    parts.forEach((p) => list.push({ r: "c", t: p.t, tr: p.tr || "", ts: Date.now() }));
+    parts.forEach((p) => pushPart(av, p));
     k.t = Date.now();
     const open = root && root.classList.contains("on") && top() && top().v === "chat" && top().id === av;
     if (!open) k.unread = (k.unread || 0) + parts.length;
@@ -1530,7 +1785,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     for (const k in j.spaces || {}) await DB.set("space:" + k, j.spaces[k]);
     const d = DEF();
     S = Object.assign(d, j.state);
-    ["api", "look", "fab", "me", "link"].forEach((k) => S[k] = Object.assign(d[k], j.state[k] || {}));
+    ["api", "look", "fab", "me", "link", "act"].forEach((k) => S[k] = Object.assign(d[k], j.state[k] || {}));
     curSpace = "main";
     mainStash = null;
     await DB.set("state", S);
@@ -1619,7 +1874,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     if (saved && typeof saved === "object") {
       const d = DEF();
       S = Object.assign(d, saved);
-      ["api", "look", "fab", "me", "link"].forEach((k) => S[k] = Object.assign(d[k], saved[k] || {}));
+      ["api", "look", "fab", "me", "link", "act"].forEach((k) => S[k] = Object.assign(d[k], saved[k] || {}));
     }
     if (S.link) S.link = Object.assign(DEF().link, S.link);
     addMenu();
@@ -1647,6 +1902,26 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     }
     await switchSpace();
     linkMain();
+    setInterval(async () => {
+      if (!S.act.on || busy || D.hidden || !S.contacts.length) return;
+      const now = Date.now(), gap = Number(S.act.min || 60) * 6e4;
+      const due = S.contacts.filter((k2) => {
+        const l = (S.msgs[k2.id] || []).slice(-1)[0];
+        const last = Math.max(l ? l.ts : 0, k2.actT || 0, k2.t || 0);
+        return now - last > gap;
+      });
+      if (!due.length || Math.random() > 0.5) return;
+      const k = due[Math.floor(Math.random() * due.length)];
+      k.actT = now;
+      save();
+      busy = true;
+      try {
+        await proactive(k.id, "（你们有一阵没聊了。你主动给对方发消息：分享此刻在做的事、想到的、看到的，或者问问对方，符合人设和最近发生的事。不要说「好久没聊」这种客套。）");
+      } catch (e) {
+        console.warn("[小手机] 主动消息", e);
+      }
+      busy = false;
+    }, 6e4);
   }
   if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", init);
   else init();
