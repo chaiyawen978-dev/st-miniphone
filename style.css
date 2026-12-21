@@ -340,3 +340,16 @@
 #stmp-root .stmp-bl{padding-right:16px}
 #stmp-root .stmp-bl .stmp-rt{gap:10px}
 #stmp-root .stmp-bl .stmp-rt b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 设置首页 */
+#stmp-root .stmp-sethd{display:flex;align-items:center;gap:14px;width:calc(100% - 32px);margin:6px 16px 6px;padding:16px;border-radius:18px;background:var(--p-bg);text-align:left;color:var(--p-ink)}
+#stmp-root .stmp-sethd .stmp-av.big{width:54px;height:54px}
+#stmp-root .stmp-sethd b{font-size:17px;font-weight:600}
+#stmp-root .stmp-sethd svg{color:var(--p-sub);flex:none}
+#stmp-root .stmp-setg{padding:4px 0}
+#stmp-root .stmp-setr{display:flex;align-items:center;gap:13px;width:100%;min-height:54px;padding:0 14px 0 14px;background:none;color:var(--p-ink);text-align:left;position:relative}
+#stmp-root .stmp-setr+.stmp-setr::before{content:"";position:absolute;left:60px;right:0;top:0;border-top:1px solid var(--p-line)}
+#stmp-root .stmp-seti{flex:none;width:32px;height:32px;border-radius:10px;background:var(--p-field);display:flex;align-items:center;justify-content:center;color:var(--p-ink)}
+#stmp-root .stmp-setr b{flex:none;font-size:15.5px;font-weight:500}
+#stmp-root .stmp-setr em{flex:1;min-width:0;text-align:right;font-style:normal;font-size:13.5px;color:var(--p-sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stmp-root .stmp-setr>svg{flex:none;color:var(--p-sub);opacity:.7}
+#stmp-root .stmp-setpg{padding-top:4px}
