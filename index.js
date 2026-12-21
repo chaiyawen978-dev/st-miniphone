@@ -135,8 +135,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     toSt: false,
     act: { on: false, min: 60 }
   });
-  const VERSION = "1.4.1";
+  const VERSION = "1.4.2";
   const CHANGELOG = [
+    ["1.4.2", "小票改成收银机出票：底部收银机一顿一顿往上吐纸，打完可以撕下或发给好友。"],
     ["1.4.1", "设置重做：首页按 连接 · 剧情 · 外观 · 数据 · 关于 分组，每一项点进去是单独的页面。"],
     ["1.4.0", "新 App：钱包。零钱、黑卡（自己开或者好友送的）、亲情卡（给好友设每月额度，TA 用卡消费会进你的账单）、账单（我的 / TA 的 / 统计，按月、可搜索）、记一笔。点账单会从出票口升起一张结单小票，能发给好友。聊天里的转账红包自动记账。"],
     ["1.3.0", "美化：捡手机的 7 个主题色、11 种气泡样式，星泡的 15 种气泡颜色（对方和我的分开选）。可以全局设，也能在每个聊天里单独设。夜间模式保持纯黑。"],
@@ -2022,20 +2023,50 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   function showReceipt(b) {
     const n = D.createElement("div");
     n.className = "stmp-rc";
-    n.innerHTML = '<div class="stmp-rc-win"><div class="stmp-rc-plate">结 单 小 票</div><div class="stmp-rc-paper">'.concat(receiptHTML(b), '</div></div><div class="stmp-rc-slot"></div><div class="stmp-rc-acts"><button type="button" data-a="send">发给TA</button><button type="button" data-a="ok" class="pri">收好</button></div>');
+    n.innerHTML = '<div class="stmp-rc-win"><div class="stmp-rc-paper">'.concat(receiptHTML(b), '</div></div><div class="stmp-pos"><i class="stmp-pos-slot"></i><span class="stmp-pos-l"><i></i>PRINTING</span><span class="stmp-pos-r">No.').concat(b.rno.slice(-4), '</span></div><div class="stmp-rc-acts"><button type="button" data-a="send">发给TA</button><button type="button" data-a="ok" class="pri">撕下</button></div>');
     root.querySelector(".stmp-phone").appendChild(n);
-    requestAnimationFrame(() => requestAnimationFrame(() => n.classList.add("go")));
-    const close = () => {
-      n.classList.add("out");
-      setTimeout(() => n.remove(), 420);
+    const win = n.querySelector(".stmp-rc-win"), pp = n.querySelector(".stmp-rc-paper"), pos = n.querySelector(".stmp-pos");
+    requestAnimationFrame(async () => {
+      n.classList.add("go");
+      await sleep(260);
+      const H = pp.offsetHeight, max = n.clientHeight - pos.offsetHeight - 120, wh = Math.min(H, max);
+      win.style.height = wh + "px";
+      let y = wh;
+      pp.style.transform = "translateY(".concat(y, "px)");
+      pos.classList.add("buzz");
+      const end = wh - H;
+      let k = 0;
+      while (y > end && n.isConnected) {
+        const st = 9 + Math.random() * 7;
+        y = Math.max(end, y - st);
+        pp.style.transform = "translateY(".concat(y.toFixed(1), "px)");
+        k++;
+        await sleep(k % 6 === 0 ? 150 : 42);
+      }
+      pos.classList.remove("buzz");
+      pos.querySelector(".stmp-pos-l").lastChild.textContent = "DONE";
+      pp.style.transform = "none";
+      win.classList.add("scroll");
+      win.scrollTop = H - wh;
+      n.classList.add("done");
+    });
+    const close = (tear) => {
+      if (tear) {
+        n.classList.add("tear");
+        setTimeout(() => n.classList.add("out"), 380);
+        setTimeout(() => n.remove(), 820);
+      } else {
+        n.classList.add("out");
+        setTimeout(() => n.remove(), 420);
+      }
     };
     n.addEventListener("click", (e) => {
       const a = e.target.closest("[data-a]");
       if (!a) {
-        if (e.target === n) close();
+        if (e.target === n && n.classList.contains("done")) close();
         return;
       }
-      if (a.dataset.a === "ok") close();
+      if (a.dataset.a === "ok") close(true);
       if (a.dataset.a === "send") {
         if (!S.contacts.length) {
           toast("还没有好友");
@@ -2046,7 +2077,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
           k.t = Date.now();
           save();
           toast("已发给 " + nameOf(k.id));
-          close();
+          close(true);
         } })));
       }
     });
