@@ -102,13 +102,38 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     api: { mode: "st", list: [], active: -1, temp: 0.9, max: 600, ctx: 30 },
     look: { mode: "day", bubble: "blue", wall: "" },
     bi: true,
-    fab: { show: true, x: -1, y: -1 }
+    fab: { show: true, x: -1, y: -1 },
+    link: { toPhone: true, toMain: "char", auto: true, n: 10, m: 12 },
+    iso: "main",
+    toSt: false
   });
+  const VERSION = "1.1.0";
+  const CHANGELOG = [
+    ["1.1.0", "正文联动：手机能看到正文最近发生的事；手机聊天（含摘要）注入正文；正文里角色说发了消息，手机会收到。知情范围可选。数据可按角色卡或按聊天分开。备份：导出、导入、存进酒馆。设置里加了更新日志。"],
+    ["1.0.2", "新的聊天提示词：输出格式、消息习惯、情境、对话示例。"],
+    ["1.0.1", "双语翻译、聊天设置。"]
+  ];
   let S = DEF();
   let saveT = 0;
+  let curSpace = "main", mainStash = null;
+  const dataOf = (o) => ({ contacts: o.contacts, msgs: o.msgs, moments: o.moments });
+  function writeNow() {
+    if (curSpace === "main") DB.set("state", S);
+    else {
+      DB.set("space:" + curSpace, dataOf(S));
+      DB.set("state", Object.assign({}, S, mainStash || {}));
+    }
+    if (S.toSt) stBackup(true);
+  }
   const save = () => {
     clearTimeout(saveT);
-    saveT = setTimeout(() => DB.set("state", S), 250);
+    saveT = setTimeout(() => {
+      writeNow();
+      try {
+        linkMain();
+      } catch (e) {
+      }
+    }, 250);
   };
   const chars = () => (ctx().characters || []).filter((c) => c && c.avatar);
   const charOf = (av) => chars().find((c) => c.avatar === av) || null;
@@ -270,6 +295,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
       const es = entryList(b).filter((e) => !e.disable && (wb.uids == null ? e.constant : wb.uids.includes(e.uid)));
       if (es.length) parts.push("【世界书】\n" + es.map((e) => e.content).join("\n\n"));
     }
+    const ml = mainLines(av);
+    if (ml) parts.push("【正文里最近发生的事｜你记得这些，手机里说的话要和它一致，不要重复描述】\n" + ml);
+    if (k.sum) parts.push("【你们之前在手机上聊过（摘要）】\n" + k.sum);
     const lr = langRule(av);
     if (lr) parts.push(lr);
     parts.push("【消息习惯】\n- 像真人打字：口语、碎片、有时省略主语。\n- 可以连发好几条短的，而不是一条长的。\n- 允许：语气词（啊、嗯、哈哈、草、卧槽、好吧）、重复字（好好好、嗯嗯）、轻微错别字或标点随意。\n- 不要每句都用完整标点；可以少用句号，多用省略、感叹、问号。\n- 对方说完一件事，你可以只回其中一部分，或者先回情绪再补信息。\n- 有时可以反问、转移话题、突然联想到别的事，而不是一直顺着对方说。\n- 用性格决定语气：冷淡就短，热情就密，毒舌就损。不要为了完整而丢掉性格。");
@@ -470,12 +498,12 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   const hdr = (title, opt) => '<div class="stmp-hd">'.concat(opt && opt.noback ? '<span class="stmp-hb"></span>' : '<button type="button" class="stmp-hb" data-act="back">'.concat(I(IC.back), "</button>"), '<div class="stmp-ht">').concat(title, "</div>").concat(opt && opt.right ? opt.right : '<span class="stmp-hb"></span>', "</div>");
   const fmtTime = (ts) => {
     const d = new Date(ts), n = /* @__PURE__ */ new Date();
-    const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-    if (d.toDateString() === n.toDateString()) return hm;
+    const hm2 = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    if (d.toDateString() === n.toDateString()) return hm2;
     const y = new Date(n);
     y.setDate(n.getDate() - 1);
-    if (d.toDateString() === y.toDateString()) return "昨天 " + hm;
-    return d.getMonth() + 1 + "月" + d.getDate() + "日 " + hm;
+    if (d.toDateString() === y.toDateString()) return "昨天 " + hm2;
+    return d.getMonth() + 1 + "月" + d.getDate() + "日 " + hm2;
   };
   async function render() {
     ensureRoot();
@@ -682,6 +710,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     const k = contact(s.id) || addContact(s.id);
     k.unread = 0;
     save();
+    fabDot();
     const list = S.msgs[s.id] || [];
     let lastTs = 0, html = "";
     const lastUser = (() => {
@@ -841,7 +870,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     const wb = k.wb || (k.wb = { book: boundBook(c), uids: null });
     const book = wb.book ? await loadBook(wb.book) : null;
     const es = entryList(book);
-    return hdr("聊天设置") + '<div class="stmp-body stmp-scroll">\n      <div class="stmp-me center"><span class="stmp-av big" style="background-image:url(\''.concat(charAvatar(s.id), "')\"></span><b>").concat(esc(c.name || ""), '</b></div>\n      <div class="stmp-gl">备注</div><div class="stmp-group"><div class="stmp-fieldrow"><input data-remark="1" value="').concat(esc(k.remark), '" placeholder="').concat(esc(c.name || "备注名"), '"><button type="button" class="stmp-clr" data-act="rmclr">').concat(I(IC.x, 14), '</button></div></div>\n      <div class="stmp-gl">角色母语</div><div class="stmp-group"><div class="stmp-fieldrow"><select data-lang="1">').concat(LANGS.concat(LANGS.includes(k.lang || "中文") ? [] : [k.lang]).map((l) => '<option value="'.concat(esc(l), '"').concat(l === (k.lang || "中文") ? " selected" : "", ">").concat(esc(l === "中文" ? "中文" : langName(l) + " · " + l), "</option>")).join(""), '<option value="__custom">其他（自己填）</option></select></div>').concat((k.lang || "中文") !== "中文" ? '<button type="button" class="stmp-cell chk'.concat(k.zhOnly ? " on" : "", '" data-act="zhonly"><span class="stmp-ck">').concat(I(IC.check, 14), '</span><span class="stmp-en"><b>让 TA 说中文</b><em>').concat(k.zhOnly ? "直接说中文，不带翻译" : S.bi ? "说" + esc(langName(k.lang)) + "，下面带中文翻译" : "说" + esc(langName(k.lang)) + "（双语翻译在 设置 里关着）", "</em></span></button>") : "", '</div>\n      <div class="stmp-gl">聊天背景</div><div class="stmp-group"><button type="button" class="stmp-cell" data-act="bg">').concat(k.bg ? "换一张" : "选一张图片", "<span>").concat(k.bg ? '<i class="stmp-thumb" style="background-image:url(\''.concat(k.bg, "')\"></i>") : I(IC.chev, 16), "</span></button>").concat(k.bg ? '<button type="button" class="stmp-cell" data-act="bgclr">恢复默认背景</button>' : "", '</div>\n      <div class="stmp-gl">世界书</div><div class="stmp-group"><div class="stmp-fieldrow"><select data-book="1"><option value="">不用世界书</option>').concat(names.map((n) => '<option value="'.concat(esc(n), '"').concat(n === wb.book ? " selected" : "", ">").concat(esc(n)).concat(n === boundBook(c) ? "（角色绑定）" : "", "</option>")).join(""), "</select></div></div>\n      ").concat(wb.book ? '<div class="stmp-gl">条目 <em>'.concat(wb.uids == null ? "没选就只用常驻条目" : "已选 " + wb.uids.length + " 条", '</em><button type="button" class="stmp-lk" data-act="all">全选</button><button type="button" class="stmp-lk" data-act="none">清空</button></div><div class="stmp-group">').concat(es.length ? es.map((e) => '<button type="button" class="stmp-cell chk'.concat((wb.uids == null ? e.constant : wb.uids.includes(e.uid)) ? " on" : "", '" data-uid="').concat(e.uid, '"><span class="stmp-ck">').concat(I(IC.check, 14), '</span><span class="stmp-en"><b>').concat(esc(entryName(e)), "</b><em>").concat(esc(String(e.content || "").slice(0, 50)), "</em></span></button>")).join("") : '<div class="stmp-empty small">这本世界书没有条目</div>', "</div>") : "", '\n      <div class="stmp-group" style="margin-top:22px"><button type="button" class="stmp-cell red" data-act="clear">清空聊天记录</button><button type="button" class="stmp-cell red" data-act="del">删除好友</button></div></div>');
+    return hdr("聊天设置") + '<div class="stmp-body stmp-scroll">\n      <div class="stmp-me center"><span class="stmp-av big" style="background-image:url(\''.concat(charAvatar(s.id), "')\"></span><b>").concat(esc(c.name || ""), '</b></div>\n      <div class="stmp-gl">备注</div><div class="stmp-group"><div class="stmp-fieldrow"><input data-remark="1" value="').concat(esc(k.remark), '" placeholder="').concat(esc(c.name || "备注名"), '"><button type="button" class="stmp-clr" data-act="rmclr">').concat(I(IC.x, 14), '</button></div></div>\n      <div class="stmp-gl">角色母语</div><div class="stmp-group"><div class="stmp-fieldrow"><select data-lang="1">').concat(LANGS.concat(LANGS.includes(k.lang || "中文") ? [] : [k.lang]).map((l) => '<option value="'.concat(esc(l), '"').concat(l === (k.lang || "中文") ? " selected" : "", ">").concat(esc(l === "中文" ? "中文" : langName(l) + " · " + l), "</option>")).join(""), '<option value="__custom">其他（自己填）</option></select></div>').concat((k.lang || "中文") !== "中文" ? '<button type="button" class="stmp-cell chk'.concat(k.zhOnly ? " on" : "", '" data-act="zhonly"><span class="stmp-ck">').concat(I(IC.check, 14), '</span><span class="stmp-en"><b>让 TA 说中文</b><em>').concat(k.zhOnly ? "直接说中文，不带翻译" : S.bi ? "说" + esc(langName(k.lang)) + "，下面带中文翻译" : "说" + esc(langName(k.lang)) + "（双语翻译在 设置 里关着）", "</em></span></button>") : "", '</div>\n      <div class="stmp-gl">聊天背景</div><div class="stmp-group"><button type="button" class="stmp-cell" data-act="bg">').concat(k.bg ? "换一张" : "选一张图片", "<span>").concat(k.bg ? '<i class="stmp-thumb" style="background-image:url(\''.concat(k.bg, "')\"></i>") : I(IC.chev, 16), "</span></button>").concat(k.bg ? '<button type="button" class="stmp-cell" data-act="bgclr">恢复默认背景</button>' : "", '</div>\n      <div class="stmp-gl">世界书</div><div class="stmp-group"><div class="stmp-fieldrow"><select data-book="1"><option value="">不用世界书</option>').concat(names.map((n) => '<option value="'.concat(esc(n), '"').concat(n === wb.book ? " selected" : "", ">").concat(esc(n)).concat(n === boundBook(c) ? "（角色绑定）" : "", "</option>")).join(""), "</select></div></div>\n      ").concat(wb.book ? '<div class="stmp-gl">条目 <em>'.concat(wb.uids == null ? "没选就只用常驻条目" : "已选 " + wb.uids.length + " 条", '</em><button type="button" class="stmp-lk" data-act="all">全选</button><button type="button" class="stmp-lk" data-act="none">清空</button></div><div class="stmp-group">').concat(es.length ? es.map((e) => '<button type="button" class="stmp-cell chk'.concat((wb.uids == null ? e.constant : wb.uids.includes(e.uid)) ? " on" : "", '" data-uid="').concat(e.uid, '"><span class="stmp-ck">').concat(I(IC.check, 14), '</span><span class="stmp-en"><b>').concat(esc(entryName(e)), "</b><em>").concat(esc(String(e.content || "").slice(0, 50)), "</em></span></button>")).join("") : '<div class="stmp-empty small">这本世界书没有条目</div>', "</div>") : "", '\n      <div class="stmp-gl">正文联动</div><div class="stmp-group"><button type="button" class="stmp-cell chk').concat(k.secret ? "" : " on", '" data-act="secret">正文知道这个聊天<span>').concat(k.secret ? "" : '<i class="stmp-on">'.concat(I(IC.check, 18), "</i>"), '</span></button><button type="button" class="stmp-cell" data-act="sum">').concat(k.sum ? "更新聊天摘要" : "生成聊天摘要", "<span>").concat(I(IC.chev, 16), "</span></button>").concat(k.sum ? '<div class="stmp-lab" style="padding:8px 16px 12px">'.concat(nl(k.sum), '</div><button type="button" class="stmp-cell red" data-act="sumclr">删掉摘要</button>') : "", '</div>\n      <div class="stmp-group" style="margin-top:22px"><button type="button" class="stmp-cell red" data-act="clear">清空聊天记录</button><button type="button" class="stmp-cell red" data-act="del">删除好友</button></div></div>');
   };
   A.chatset = (el, s) => {
     const k = contact(s.id);
@@ -887,6 +916,31 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         k.remark = "";
         save();
         rm.value = "";
+        return;
+      }
+      if (av === "secret") {
+        k.secret = !k.secret;
+        save();
+        keep();
+        render();
+        return;
+      }
+      if (av === "sum") {
+        a.textContent = "总结中…";
+        try {
+          await summarize(s.id);
+        } catch (x) {
+          toast(x.message || "失败");
+        }
+        keep();
+        render();
+        return;
+      }
+      if (av === "sumclr") {
+        k.sum = "";
+        save();
+        keep();
+        render();
         return;
       }
       if (av === "zhonly") {
@@ -1103,7 +1157,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   V.settings = () => {
     const a = S.api, L = S.look;
     const chips = (k, list, cur) => '<div class="stmp-chips">'.concat(list.map((x) => '<button type="button" class="'.concat(String(cur) === String(x[0]) ? "on" : "", '" data-chip="').concat(k, '" data-v="').concat(x[0], '">').concat(x[1], "</button>")).join(""), "</div>");
-    return hdr("设置") + '<div class="stmp-body stmp-scroll">\n      <div class="stmp-gl">回复用哪个 API</div><div class="stmp-group pad">'.concat(chips("mode", [["st", "酒馆当前的连接"], ["custom", "自己添加的连接"]], a.mode), "</div>\n      ").concat(a.mode === "custom" ? '<div class="stmp-group">'.concat(a.list.map((c, i) => '<button type="button" class="stmp-cell" data-conn="'.concat(i, '"><span class="stmp-en"><b>').concat(esc(c.name || "未命名"), "</b><em>").concat(esc(c.model || "没选模型"), "</em></span><span>").concat(i === a.active ? '<i class="stmp-on">'.concat(I(IC.check, 18), "</i>") : "", '<button type="button" class="stmp-lk" data-edit="').concat(i, '">编辑</button></span></button>')).join(""), '<button type="button" class="stmp-cell blue" data-act="newconn">').concat(I(IC.plus, 16), " 添加连接</button></div>") : "", '\n      <div class="stmp-gl">双语翻译</div><div class="stmp-group pad">').concat(chips("bi", [[1, "开"], [0, "关"]], S.bi ? 1 : 0), '<div class="stmp-lab" style="margin:10px 0 0">外国角色用母语发消息，下面带中文翻译。每个角色的母语在聊天页右上角改。</div></div>\n      <div class="stmp-gl">回复</div><div class="stmp-group pad">\n        <div class="stmp-sl"><span>温度</span><input type="range" min="0" max="2" step="0.05" value="').concat(a.temp, '" data-r="temp"><em>').concat(a.temp, '</em></div>\n        <div class="stmp-sl"><span>最长回复</span><input type="range" min="100" max="4000" step="50" value="').concat(a.max, '" data-r="max"><em>').concat(a.max, '</em></div>\n        <div class="stmp-sl"><span>带上几条记录</span><input type="range" min="4" max="100" step="2" value="').concat(a.ctx, '" data-r="ctx"><em>').concat(a.ctx, '</em></div></div>\n      <div class="stmp-gl">美化</div><div class="stmp-group pad"><div class="stmp-lab">外观</div>').concat(chips("lmode", [["day", "日间"], ["night", "夜间"]], L.mode), '<div class="stmp-lab">我的气泡</div>').concat(chips("bubble", [["blue", "蓝色"], ["gray", "灰色"], ["mono", "黑白"]], L.bubble), '</div>\n      <div class="stmp-group"><button type="button" class="stmp-cell" data-act="wall">主屏壁纸<span>').concat(L.wall ? '<i class="stmp-thumb" style="background-image:url(\''.concat(L.wall, "')\"></i>") : I(IC.chev, 16), "</span></button>").concat(L.wall ? '<button type="button" class="stmp-cell" data-act="wallclr">恢复默认壁纸</button>' : "", '</div>\n      <div class="stmp-gl">入口</div><div class="stmp-group pad">').concat(chips("fab", [[1, "显示悬浮按钮"], [0, "只放在魔法棒里"]], S.fab.show ? 1 : 0), '</div>\n      <div class="stmp-tip">每个聊天自己的背景、备注和世界书，在聊天页右上角设置。</div></div>');
+    return hdr("设置") + '<div class="stmp-body stmp-scroll">\n      <div class="stmp-gl">回复用哪个 API</div><div class="stmp-group pad">'.concat(chips("mode", [["st", "酒馆当前的连接"], ["custom", "自己添加的连接"]], a.mode), "</div>\n      ").concat(a.mode === "custom" ? '<div class="stmp-group">'.concat(a.list.map((c, i) => '<button type="button" class="stmp-cell" data-conn="'.concat(i, '"><span class="stmp-en"><b>').concat(esc(c.name || "未命名"), "</b><em>").concat(esc(c.model || "没选模型"), "</em></span><span>").concat(i === a.active ? '<i class="stmp-on">'.concat(I(IC.check, 18), "</i>") : "", '<button type="button" class="stmp-lk" data-edit="').concat(i, '">编辑</button></span></button>')).join(""), '<button type="button" class="stmp-cell blue" data-act="newconn">').concat(I(IC.plus, 16), " 添加连接</button></div>") : "", '\n      <div class="stmp-gl">双语翻译</div><div class="stmp-group pad">').concat(chips("bi", [[1, "开"], [0, "关"]], S.bi ? 1 : 0), '<div class="stmp-lab" style="margin:10px 0 0">外国角色用母语发消息，下面带中文翻译。每个角色的母语在聊天页右上角改。</div></div>\n      <div class="stmp-gl">回复</div><div class="stmp-group pad">\n        <div class="stmp-sl"><span>温度</span><input type="range" min="0" max="2" step="0.05" value="').concat(a.temp, '" data-r="temp"><em>').concat(a.temp, '</em></div>\n        <div class="stmp-sl"><span>最长回复</span><input type="range" min="100" max="4000" step="50" value="').concat(a.max, '" data-r="max"><em>').concat(a.max, '</em></div>\n        <div class="stmp-sl"><span>带上几条记录</span><input type="range" min="4" max="100" step="2" value="').concat(a.ctx, '" data-r="ctx"><em>').concat(a.ctx, '</em></div></div>\n      <div class="stmp-gl">美化</div><div class="stmp-group pad"><div class="stmp-lab">外观</div>').concat(chips("lmode", [["day", "日间"], ["night", "夜间"]], L.mode), '<div class="stmp-lab">我的气泡</div>').concat(chips("bubble", [["blue", "蓝色"], ["gray", "灰色"], ["mono", "黑白"]], L.bubble), '</div>\n      <div class="stmp-group"><button type="button" class="stmp-cell" data-act="wall">主屏壁纸<span>').concat(L.wall ? '<i class="stmp-thumb" style="background-image:url(\''.concat(L.wall, "')\"></i>") : I(IC.chev, 16), "</span></button>").concat(L.wall ? '<button type="button" class="stmp-cell" data-act="wallclr">恢复默认壁纸</button>' : "", '</div>\n      <div class="stmp-gl">正文联动</div><div class="stmp-group pad"><div class="stmp-lab">手机知道正文</div>').concat(chips("lp", [[1, "开"], [0, "关"]], S.link.toPhone ? 1 : 0), '<div class="stmp-lab">正文知道手机（知情范围）</div>').concat(chips("lm", [["char", "只有正在聊的角色"], ["all", "所有好友"], ["off", "关"]], S.link.toMain), '<div class="stmp-lab">正文里说发了消息，手机自动收到</div>').concat(chips("la", [[1, "开"], [0, "关"]], S.link.auto ? 1 : 0), '\n        <div class="stmp-sl"><span>带几楼正文</span><input type="range" min="2" max="40" step="1" value="').concat(S.link.n, '" data-l="n"><em>').concat(S.link.n, '</em></div>\n        <div class="stmp-sl"><span>注入几条手机</span><input type="range" min="2" max="60" step="1" value="').concat(S.link.m, '" data-l="m"><em>').concat(S.link.m, '</em></div>\n        <div class="stmp-lab" style="margin:10px 0 0">单个好友可以在聊天设置里关掉「正文知道这个聊天」，也能生成聊天摘要。</div></div>\n      <div class="stmp-gl">数据分开存</div><div class="stmp-group pad">').concat(chips("iso", [["main", "全部共用"], ["char", "按角色卡"], ["chat", "按聊天"]], S.iso), '<div class="stmp-lab" style="margin:10px 0 0">按角色卡或按聊天时，换卡、新开聊天不会串数据。</div></div>\n      <div class="stmp-gl">备份</div><div class="stmp-group"><button type="button" class="stmp-cell" data-act="exp">导出备份文件<span>').concat(I(IC.chev, 16), '</span></button><button type="button" class="stmp-cell" data-act="imp">导入备份文件<span>').concat(I(IC.chev, 16), '</span></button><button type="button" class="stmp-cell" data-act="tost">现在存进酒馆<span>').concat(I(IC.chev, 16), '</span></button><button type="button" class="stmp-cell" data-act="fromst">从酒馆恢复<span>').concat(I(IC.chev, 16), '</span></button></div>\n      <div class="stmp-group pad"><div class="stmp-lab">每次改动自动存进酒馆</div>').concat(chips("tost", [[1, "开"], [0, "关"]], S.toSt ? 1 : 0), '</div>\n      <div class="stmp-gl">更新日志 <em>').concat(VERSION, '</em></div><div class="stmp-group pad">').concat(CHANGELOG.map((x) => '<div class="stmp-lab" style="margin:0 0 8px"><b>'.concat(x[0], "</b> ").concat(esc(x[1]), "</div>")).join(""), '</div>\n      <div class="stmp-gl">入口</div><div class="stmp-group pad">').concat(chips("fab", [[1, "显示悬浮按钮"], [0, "只放在魔法棒里"]], S.fab.show ? 1 : 0), '</div>\n      <div class="stmp-tip">每个聊天自己的背景、备注和世界书，在聊天页右上角设置。</div></div>');
   };
   A.settings = (el, s) => {
     const keep = () => {
@@ -1111,6 +1165,11 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     };
     el.querySelectorAll("[data-r]").forEach((r) => r.addEventListener("input", () => {
       S.api[r.dataset.r] = Number(r.value);
+      r.nextElementSibling.textContent = r.value;
+      save();
+    }));
+    el.querySelectorAll("[data-l]").forEach((r) => r.addEventListener("input", () => {
+      S.link[r.dataset.l] = Number(r.value);
       r.nextElementSibling.textContent = r.value;
       save();
     }));
@@ -1132,6 +1191,19 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
           S.fab.show = v === "1";
           fab();
         } else if (k === "bi") S.bi = v === "1";
+        else if (k === "lp") S.link.toPhone = v === "1";
+        else if (k === "lm") S.link.toMain = v;
+        else if (k === "la") S.link.auto = v === "1";
+        else if (k === "tost") S.toSt = v === "1";
+        else if (k === "iso") {
+          S.iso = v;
+          save();
+          switchSpace().then(() => {
+            keep();
+            render();
+          });
+          return;
+        }
         save();
         keep();
         render();
@@ -1171,6 +1243,51 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
         save();
         keep();
         render();
+        return;
+      }
+      if (av === "exp") {
+        allData().then((j) => {
+          const a2 = D.createElement("a");
+          a2.href = URL.createObjectURL(new Blob([JSON.stringify(j)], { type: "application/json" }));
+          a2.download = "小手机备份-" + (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) + ".json";
+          D.body.appendChild(a2);
+          a2.click();
+          a2.remove();
+        });
+        return;
+      }
+      if (av === "imp") {
+        const inp = D.createElement("input");
+        inp.type = "file";
+        inp.accept = ".json,application/json";
+        inp.onchange = () => {
+          const f = inp.files && inp.files[0];
+          if (!f) return;
+          f.text().then((tx) => {
+            let j;
+            try {
+              j = JSON.parse(tx);
+            } catch (x) {
+              toast("文件读不了");
+              return;
+            }
+            sheet([{ t: "用这个备份覆盖现在的数据", red: true, f: () => restore(j) }]);
+          });
+        };
+        inp.click();
+        return;
+      }
+      if (av === "tost") {
+        stBackup(false);
+        return;
+      }
+      if (av === "fromst") {
+        const j = (ctx().extensionSettings || {}).stmp_backup;
+        if (!j) {
+          toast("酒馆里还没有备份");
+          return;
+        }
+        sheet([{ t: "用酒馆里的备份覆盖（" + fmtTime(j.ts) + "）", red: true, f: () => restore(j) }]);
         return;
       }
     });
@@ -1245,6 +1362,196 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
       }
     });
   };
+  const strip = (t) => String(t || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<[^>]+>/g, "").replace(/\n{2,}/g, "\n").trim();
+  const curCharAv = () => {
+    const c = ctx();
+    if (c.groupId) return "";
+    const ch = (c.characters || [])[c.characterId];
+    return ch && ch.avatar || "";
+  };
+  function mainLines(av) {
+    if (!S.link.toPhone || !av || curCharAv() !== av) return "";
+    const chat = (ctx().chat || []).filter((m) => m && !m.is_system && m.mes).slice(-Number(S.link.n || 10));
+    return chat.map((m) => (m.name || (m.is_user ? "我" : "")) + "：" + strip(m.mes).slice(0, 400)).join("\n");
+  }
+  const hm = (ts) => {
+    const d = new Date(ts);
+    return d.getMonth() + 1 + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  };
+  function phoneLog(av, n) {
+    const k = contact(av);
+    if (!k || k.secret) return "";
+    const list = (S.msgs[av] || []).slice(-n);
+    if (!list.length && !k.sum) return "";
+    const who = nameOf(av);
+    return (k.sum ? "摘要：" + k.sum + "\n" : "") + list.map((m) => "[".concat(hm(m.ts), "] ").concat(m.r === "u" ? "{{user}}" : who, "：").concat(m.t).concat(m.tr ? "（" + m.tr + "）" : "")).join("\n");
+  }
+  function linkMain() {
+    const c = ctx();
+    if (!c.setExtensionPrompt) return;
+    let txt = "";
+    const mode = S.link.toMain, m = Number(S.link.m || 12), av = curCharAv();
+    if (mode === "char" && av) {
+      const l = phoneLog(av, m);
+      if (l) txt = "【手机聊天记录｜".concat(nameOf(av), " 和 {{user}} 在手机上聊过这些，正文里记得，不要复述】\n") + l;
+    } else if (mode === "all") {
+      const ls = S.contacts.map((k) => {
+        const l = phoneLog(k.id, Math.ceil(m / 2));
+        return l ? "· 和 ".concat(nameOf(k.id), "：\n") + l : "";
+      }).filter(Boolean);
+      if (ls.length) txt = "【手机聊天记录｜{{user}} 在手机上和这些人聊过，知道的人才会知道，正文里记得，不要复述】\n" + ls.join("\n");
+    }
+    try {
+      c.setExtensionPrompt("stmp_link", txt, 1, 2, false, 0);
+    } catch (e) {
+    }
+  }
+  async function summarize(av) {
+    const k = contact(av);
+    const list = S.msgs[av] || [];
+    if (!k || list.length < 6) {
+      toast("聊天太少，不用总结");
+      return;
+    }
+    const who = nameOf(av);
+    const me = await myPersona();
+    const t = await gen("把下面的手机聊天总结成 3～8 行要点：发生了什么、约定了什么、情绪和关系变化。只写要点，不要评价。", [{ role: "user", content: (k.sum ? "之前的摘要：" + k.sum + "\n\n" : "") + list.slice(-80).map((m) => (m.r === "u" ? me.name : who) + "：" + m.t).join("\n") }]);
+    k.sum = strip(t).slice(0, 1200);
+    save();
+    toast("摘要已更新");
+  }
+  const SEND_RE = /(发|给你发|回)了?(一|几)?(条|个|封)?(消息|微信|短信|信息|语音)|看(一下|一眼)?手机|消息发你|发你手机/;
+  async function proactive(av, hint) {
+    const k = contact(av) || addContact(av);
+    const c = charOf(av);
+    const hist2 = historyFor(av);
+    hist2.push({ role: "user", content: hint });
+    const text = await gen(await systemFor(av), hist2);
+    const parts = splitReply(text, c && c.name, biOn(av));
+    if (!parts.length) return;
+    const list = S.msgs[av] = S.msgs[av] || [];
+    parts.forEach((p) => list.push({ r: "c", t: p.t, tr: p.tr || "", ts: Date.now() }));
+    k.t = Date.now();
+    const open = root && root.classList.contains("on") && top() && top().v === "chat" && top().id === av;
+    if (!open) k.unread = (k.unread || 0) + parts.length;
+    save();
+    fabDot();
+    if (root && root.classList.contains("on")) render();
+    else toastOut(nameOf(av) + " 发来手机消息");
+  }
+  function toastOut(t) {
+    const n = D.createElement("div");
+    n.className = "stmp-otoast";
+    n.textContent = t;
+    n.onclick = () => {
+      n.remove();
+      openPhone();
+    };
+    D.body.appendChild(n);
+    setTimeout(() => n.remove(), 3500);
+  }
+  function fabDot() {
+    const b = D.getElementById("stmp-fab");
+    if (!b) return;
+    const n = S.contacts.reduce((a, k) => a + (k.unread || 0), 0);
+    let d = b.querySelector(".stmp-fd");
+    if (!n) {
+      if (d) d.remove();
+      return;
+    }
+    if (!d) {
+      d = D.createElement("i");
+      d.className = "stmp-fd";
+      b.appendChild(d);
+    }
+    d.textContent = n > 99 ? "99+" : n;
+  }
+  async function onMainMsg(idx) {
+    if (!S.link.auto) return;
+    const c = ctx();
+    const m = (c.chat || [])[idx];
+    const av = curCharAv();
+    if (!m || m.is_user || m.is_system || !av) return;
+    const t = strip(m.mes);
+    if (!SEND_RE.test(t)) return;
+    try {
+      await proactive(av, "（正文里你刚说给对方发了手机消息。现在把那条消息发出来，内容和正文一致。正文：" + t.slice(-300) + "）");
+    } catch (e) {
+      console.warn("[小手机] 正文联动", e);
+    }
+  }
+  function spaceKey() {
+    const c = ctx();
+    if (S.iso === "chat") {
+      const id = c.getCurrentChatId ? c.getCurrentChatId() : c.chatId;
+      return id ? "chat:" + id : "main";
+    }
+    if (S.iso === "char") {
+      const av = curCharAv();
+      return av ? "char:" + av : "main";
+    }
+    return "main";
+  }
+  async function switchSpace() {
+    const key = spaceKey();
+    if (key === curSpace) return;
+    clearTimeout(saveT);
+    writeNow();
+    if (curSpace === "main") mainStash = dataOf(S);
+    const d = key === "main" ? mainStash : await DB.get("space:" + key) || { contacts: [], msgs: {}, moments: [] };
+    Object.assign(S, dataOf(d));
+    curSpace = key;
+    if (key !== "main") {
+      S.spaceKeys = S.spaceKeys || [];
+      if (!S.spaceKeys.includes(key)) S.spaceKeys.push(key);
+    }
+    if (key === "main") mainStash = null;
+    const av = curCharAv();
+    if (key !== "main" && av && charOf(av) && !contact(av)) addContact(av);
+    stack = stack.length ? [stack[0]] : stack;
+    if (root && root.classList.contains("on")) render();
+    fabDot();
+  }
+  async function allData() {
+    const keys = [];
+    const out = { app: "st-miniphone", v: VERSION, ts: Date.now(), state: curSpace === "main" ? S : Object.assign({}, S, mainStash || {}), spaces: {} };
+    if (curSpace !== "main") out.spaces[curSpace] = dataOf(S);
+    for (const k of S.spaceKeys || []) if (!out.spaces[k]) {
+      const d = await DB.get("space:" + k);
+      if (d) out.spaces[k] = d;
+    }
+    return out;
+  }
+  async function restore(j) {
+    if (!j || j.app !== "st-miniphone" || !j.state) {
+      toast("不是小手机的备份");
+      return;
+    }
+    for (const k in j.spaces || {}) await DB.set("space:" + k, j.spaces[k]);
+    const d = DEF();
+    S = Object.assign(d, j.state);
+    ["api", "look", "fab", "me", "link"].forEach((k) => S[k] = Object.assign(d[k], j.state[k] || {}));
+    curSpace = "main";
+    mainStash = null;
+    await DB.set("state", S);
+    await switchSpace();
+    toast("已恢复");
+    render();
+  }
+  async function stBackup(quiet) {
+    const c = ctx();
+    if (!c.extensionSettings) {
+      if (!quiet) toast("这个酒馆存不了");
+      return;
+    }
+    clearTimeout(stBackup._t);
+    stBackup._t = setTimeout(async () => {
+      c.extensionSettings.stmp_backup = await allData();
+      (c.saveSettingsDebounced || (() => {
+      }))();
+      if (!quiet) toast("已存进酒馆");
+    }, quiet ? 4e3 : 0);
+  }
   function addMenu() {
     const menu = D.getElementById("extensionsMenu");
     if (!menu || D.getElementById("stmp-item")) return;
@@ -1312,14 +1619,34 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
     if (saved && typeof saved === "object") {
       const d = DEF();
       S = Object.assign(d, saved);
-      ["api", "look", "fab", "me"].forEach((k) => S[k] = Object.assign(d[k], saved[k] || {}));
+      ["api", "look", "fab", "me", "link"].forEach((k) => S[k] = Object.assign(d[k], saved[k] || {}));
     }
+    if (S.link) S.link = Object.assign(DEF().link, S.link);
     addMenu();
     fab();
+    fabDot();
     setInterval(() => {
       addMenu();
       clock();
     }, 2e3);
+    const c = ctx(), es = c.eventSource, et = c.event_types || c.eventTypes || {};
+    if (es && es.on) {
+      if (et.CHAT_CHANGED) es.on(et.CHAT_CHANGED, async () => {
+        await switchSpace();
+        linkMain();
+      });
+      if (et.MESSAGE_RECEIVED) es.on(et.MESSAGE_RECEIVED, (i) => {
+        onMainMsg(i);
+      });
+      if (et.GENERATION_STARTED) es.on(et.GENERATION_STARTED, () => {
+        try {
+          linkMain();
+        } catch (e) {
+        }
+      });
+    }
+    await switchSpace();
+    linkMain();
   }
   if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", init);
   else init();

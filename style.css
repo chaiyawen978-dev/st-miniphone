@@ -181,3 +181,5 @@
 
 #stmp-root .stmp-b span .stmp-tr{display:block;font-style:normal;font-size:13px;line-height:1.4;opacity:.62;margin-top:5px;padding-top:5px;border-top:1px solid currentColor;border-top-color:rgba(127,127,127,.28)}
 #stmp-root .stmp-pm p.stmp-tr{margin-top:-2px;font-size:13.5px;color:var(--p-sub)}
+#stmp-fab .stmp-fd{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#FF3B30;color:#fff;font-style:normal;font-size:11px;line-height:18px;text-align:center}
+.stmp-otoast{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:30001;background:#fff;color:#1D1D1F;font-size:14px;padding:10px 16px;border-radius:12px;border:1px solid rgba(0,0,0,.08);max-width:86%;cursor:pointer}
